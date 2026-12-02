@@ -74,14 +74,13 @@ router.post('/register', auth.rateLimit({ windowMs: 10 * 60 * 1000, max: 12, key
   }
 
   const now = Date.now();
-  const token = auth.randomToken(24);
   const userId = db.insert(
-    `INSERT INTO users (username, username_lower, email, password_hash, birth_date, verify_token, verify_expires,
+    `INSERT INTO users (username, username_lower, email, password_hash, birth_date, email_verified,
       privacy, status, points, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', 0, ?)`,
+     VALUES (?, ?, ?, ?, ?, 1, ?, 'active', 0, ?)`,
     [
       username.value, username.value.toLowerCase(), email.value, auth.hashPassword(password.value),
-      auth.cleanText(req.body.birthDate, 10) || null, token, now + 24 * 60 * 60 * 1000,
+      auth.cleanText(req.body.birthDate, 10) || null,
       JSON.stringify({ profilePublic: true, showFollowers: true, allowMessages: 'everyone', showSaved: false }),
       now,
     ],
@@ -91,46 +90,23 @@ router.post('/register', auth.rateLimit({ windowMs: 10 * 60 * 1000, max: 12, key
   game.award(userId, game.POINTS.register, 'register');
   perms.logAudit(userId, 'user.register', 'user', userId, { username: username.value }, req.ip);
 
-  // Владелец с серверного адреса получает OWNER сразу и без подтверждения почты —
-  // вместе с активной сессией, чтобы вкладка «Настройки» появилась немедленно.
+  // Подтверждение почты не требуется никому: регистрация сразу создаёт сессию.
+  // Владелец с серверного адреса получает роль OWNER тем же запросом.
   const ownerAssigned = grantOwnerIfConfigured({ id: userId, email: email.value }, req.ip);
-  if (ownerAssigned) {
-    const { token: sessionToken } = auth.createSession(userId, req, { twofa: 1 });
-    auth.setSessionCookie(res, sessionToken);
-    db.run('UPDATE users SET last_login_at = ? WHERE id = ?', [Date.now(), userId]);
-    const ownerUser = db.get('SELECT * FROM users WHERE id = ?', [userId]);
-    return res.status(201).json({
-      ok: true,
-      userId,
-      ownerAssigned: true,
-      message: 'Аккаунт владельца создан: роль OWNER назначена, подтверждение почты не требуется.',
-      ...sessionPayload(ownerUser),
-    });
-  }
-
-  const link = `${origin(req)}/verify?token=${token}`;
-  const mail = await auth.sendMail(
-    email.value,
-    'Подтверждение почты — VEXO SOCIAL',
-    `<div style="font-family:Arial;background:#08060f;color:#eee;padding:24px;border-radius:16px">
-      <h2 style="color:#a78bfa">VEXO SOCIAL</h2>
-      <p>Здравствуйте, ${auth.escapeHtml(username.value)}!</p>
-      <p>Подтвердите адрес электронной почты, чтобы активировать аккаунт:</p>
-      <p><a href="${link}" style="background:linear-gradient(90deg,#7c3aed,#2563eb);color:#fff;padding:12px 20px;border-radius:12px;text-decoration:none">Подтвердить почту</a></p>
-      <p style="color:#888;font-size:12px">Ссылка действует 24 часа.</p>
-    </div>`,
-  );
-
-  const payload = {
+  const { token: sessionToken } = auth.createSession(userId, req, { twofa: 1 });
+  auth.setSessionCookie(res, sessionToken);
+  db.run('UPDATE users SET last_login_at = ? WHERE id = ?', [Date.now(), userId]);
+  const freshUser = db.get('SELECT * FROM users WHERE id = ?', [userId]);
+  return res.status(201).json({
     ok: true,
     userId,
-    verificationRequired: true,
-    message: mail.sent
-      ? 'Аккаунт создан. Проверьте почту для подтверждения.'
-      : 'Аккаунт создан. Почтовый сервер не настроен — используйте ссылку подтверждения ниже.',
-  };
-  if (!mail.sent) payload.verification_url = link;
-  return res.status(201).json(payload);
+    ownerAssigned,
+    verificationRequired: false,
+    message: ownerAssigned
+      ? 'Аккаунт создан: вам назначена роль OWNER. Подтверждение почты не требуется.'
+      : 'Аккаунт создан, вы вошли в систему. Подтверждение почты не требуется.',
+    ...sessionPayload(freshUser),
+  });
 });
 
 router.post('/verify', auth.rateLimit({ windowMs: 10 * 60 * 1000, max: 20, keyPrefix: 'verify' }), (req, res) => {

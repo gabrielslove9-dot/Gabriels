@@ -110,9 +110,10 @@ async function main() {
       body: { email: 'tester@vexo.test', username: 'tester', password: 'StrongPass123' },
     });
     assert.strictEqual(userReg.status, 201, `регистрация: ${userReg.text}`);
-    const userToken = tokenFrom(userReg.json.verification_url);
-    assert.ok(userToken, 'нет ссылки подтверждения при выключенном SMTP');
-    ok('регистрация обычного пользователя и ссылка подтверждения');
+    assert.strictEqual(userReg.json.user.is_owner, false, 'обычный пользователь получил OWNER');
+    assert.strictEqual(userReg.json.user.settings_access, false);
+    assert.strictEqual(userReg.json.verificationRequired, false, 'регистрация требует подтверждения почты');
+    ok('регистрация обычного пользователя: вход сразу, без подтверждения почты');
 
     const dup = await anon.req('POST', '/api/auth/register', {
       body: { email: 'tester@vexo.test', username: 'tester2', password: 'StrongPass123' },
@@ -120,16 +121,10 @@ async function main() {
     assert.strictEqual(dup.status, 409, 'повторная почта должна отклоняться');
     ok('уникальность почты и никнейма');
 
-    const beforeVerify = await user.req('GET', '/api/auth/me');
-    assert.strictEqual(beforeVerify.json.user, null, 'до подтверждения нет сессии');
-
-    const userVerify = await user.req('POST', '/api/auth/verify', { body: { token: userToken } });
-    assert.strictEqual(userVerify.status, 200, `подтверждение: ${userVerify.text}`);
-    assert.strictEqual(userVerify.json.user.is_owner, false);
-    assert.strictEqual(userVerify.json.user.settings_access, false);
-    assert.strictEqual(userVerify.json.user.panel_access, false);
-    assert.strictEqual(userVerify.json.becameOwner, false);
-    ok('обычный пользователь получает USER и не получает доступ владельца');
+    const afterReg = await user.req('GET', '/api/auth/me');
+    assert.strictEqual(afterReg.json.user && afterReg.json.user.username, 'tester', 'нет сессии сразу после регистрации');
+    assert.strictEqual(afterReg.json.user.panel_access, false, 'обычный пользователь получил доступ к панели');
+    ok('обычный пользователь получает USER, сессию сразу и без доступа владельца');
 
     const userProfile = await user.req('GET', '/api/users/tester');
     assert.strictEqual(userProfile.status, 200);
@@ -141,24 +136,20 @@ async function main() {
       body: { email: 'owner@vexo.test', username: 'vexoowner', password: 'OwnerPass123' },
     });
     assert.strictEqual(ownerReg.status, 201, `регистрация владельца: ${ownerReg.text}`);
-    const ownerVerify = await owner.req('POST', '/api/auth/verify', {
-      body: { token: tokenFrom(ownerReg.json.verification_url) },
-    });
-    assert.strictEqual(ownerVerify.status, 200, `подтверждение владельца: ${ownerVerify.text}`);
-    assert.strictEqual(ownerVerify.json.becameOwner, true, 'OWNER не назначен по серверному адресу');
+    const ownerVerify = ownerReg;
+    assert.strictEqual(ownerVerify.json.ownerAssigned, true, 'OWNER не назначен по серверному адресу');
     assert.strictEqual(ownerVerify.json.user.is_owner, true);
     assert.strictEqual(ownerVerify.json.user.settings_access, true);
     assert.strictEqual(ownerVerify.json.user.panel_access, true);
     assert.ok(JSON.stringify(ownerVerify.json.user.badges).includes('owner'), 'значок OWNER не выдан');
-    ok('подтверждённый серверный адрес автоматически становится OWNER со значком');
+    ok('серверный адрес становится OWNER сразу при регистрации, без подтверждения почты');
 
     const wrongEmailOwner = await anon.req('POST', '/api/auth/register', {
       body: { email: 'someone@vexo.test', username: 'fakeowner', password: 'OwnerPass123' },
     });
-    const fakeVerify = await anon.req('POST', '/api/auth/verify', {
-      body: { token: tokenFrom(wrongEmailOwner.json.verification_url) },
-    });
-    assert.strictEqual(fakeVerify.json.user.is_owner, false, 'OWNER назначен постороннему адресу');
+    assert.strictEqual(wrongEmailOwner.status, 201, `регистрация постороннего адреса: ${wrongEmailOwner.text}`);
+    assert.strictEqual(wrongEmailOwner.json.user.is_owner, false, 'OWNER назначен постороннему адресу');
+    assert.strictEqual(wrongEmailOwner.json.ownerAssigned, false);
     ok('другой адрес не может получить OWNER');
 
     /* ------------------------- доступ к панели ---------------------------- */
@@ -276,9 +267,7 @@ async function main() {
     const outsiderReg = await outsider.req('POST', '/api/auth/register', {
       body: { email: 'outsider@vexo.test', username: 'outsider', password: 'StrongPass123' },
     });
-    await outsider.req('POST', '/api/auth/verify', {
-      body: { token: tokenFrom(outsiderReg.json.verification_url) },
-    });
+    assert.strictEqual(outsiderReg.status, 201, `регистрация постороннего: ${outsiderReg.text}`);
     const peek = await outsider.req('GET', `/api/chats/${conversationId}/messages`);
     assert.ok(peek.status === 403 || peek.status === 404, 'посторонний прочитал чужой диалог');
     ok('личная переписка закрыта от посторонних');
