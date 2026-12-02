@@ -5,6 +5,7 @@ import Layout from './components/Layout';
 import Auth from './pages/Auth';
 import Feed from './pages/Feed';
 import Shorts from './pages/Shorts';
+import Videos from './pages/Videos';
 import Watch from './pages/Watch';
 import Profile from './pages/Profile';
 import Channels from './pages/Channels';
@@ -26,6 +27,8 @@ export default function App() {
           <Route element={<Layout />}>
             <Route path="/" element={<Feed />} />
             <Route path="/shorts" element={<Shorts />} />
+            <Route path="/videos" element={<Videos />} />
+            <Route path="/news" element={<Navigate to="/?tab=news" replace />} />
             <Route path="/watch/:id" element={<Watch />} />
             <Route path="/u/:username" element={<Profile />} />
             <Route path="/channels" element={<Channels />} />
