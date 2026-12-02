@@ -88,10 +88,9 @@ const PNG = Buffer.from(
 async function main() {
   const app = await createApp();
   const server = await new Promise((resolve) => {
-    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    const s = app.listen(0, '0.0.0.0', () => resolve(s));
   });
   base = `http://127.0.0.1:${server.address().port}`;
-
   try {
     console.log('VEXO SOCIAL — функциональная проверка API');
 
