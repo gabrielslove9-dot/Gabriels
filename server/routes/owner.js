@@ -592,6 +592,44 @@ router.post('/backups/:name/restore', (req, res) => {
   return res.json({ ok: true });
 });
 
+/* скачивание копии на компьютер */
+router.get('/backups/current/download', (req, res) => {
+  db.saveNow();
+  perms.logAudit(req.user.id, 'owner.backup.download', 'backup', null, { name: 'current' }, req.ip);
+  const name = `vexo-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.sqlite`;
+  return res.download(db.DB_PATH, name);
+});
+
+router.get('/backups/:name/download', (req, res) => {
+  const name = path.basename(String(req.params.name));
+  const file = path.join(BACKUP_DIR, name);
+  if (!name.endsWith('.sqlite') || !fs.existsSync(file)) return res.status(404).json({ error: 'Копия не найдена.' });
+  perms.logAudit(req.user.id, 'owner.backup.download', 'backup', null, { name }, req.ip);
+  return res.download(file, name);
+});
+
+/* восстановление базы из загруженного файла .sqlite (тело запроса — сам файл) */
+const rawBackup = express.raw({
+  type: ['application/octet-stream', 'application/x-sqlite3', 'application/vnd.sqlite3'],
+  limit: '64mb',
+});
+
+router.post('/backups/upload', rawBackup, (req, res) => {
+  const body = req.body;
+  if (!body || !body.length) return res.status(400).json({ error: 'Файл не передан.' });
+  if (body.length > 64 * 1024 * 1024) return res.status(413).json({ error: 'Файл слишком большой (максимум 64 МБ).' });
+  if (body.subarray(0, 15).toString('latin1') !== 'SQLite format 3') {
+    return res.status(400).json({ error: 'Это не файл базы VEXO: нужна копия с расширением .sqlite.' });
+  }
+  fs.mkdirSync(BACKUP_DIR, { recursive: true });
+  const name = `upload-${new Date().toISOString().replace(/[:.]/g, '-')}.sqlite`;
+  const file = path.join(BACKUP_DIR, name);
+  fs.writeFileSync(file, body);
+  db.restoreFrom(file);
+  perms.logAudit(req.user.id, 'owner.backup.restore', 'backup', null, { name, source: 'upload' }, req.ip);
+  return res.status(201).json({ ok: true, name, backups: backupList() });
+});
+
 /* ------------------------------- аналитика -------------------------------- */
 
 router.get('/analytics', (req, res) => {

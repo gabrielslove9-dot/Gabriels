@@ -52,4 +52,25 @@ export function uploadFile(file, kind = 'file', onProgress) {
   });
 }
 
+/** Загрузка резервной копии базы (.sqlite) телом запроса, с прогрессом. */
+export function uploadBackup(file, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/owner/backups/upload');
+    xhr.withCredentials = true;
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+    xhr.upload.onprogress = (event) => {
+      if (onProgress && event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100));
+    };
+    xhr.onload = () => {
+      let data = {};
+      try { data = JSON.parse(xhr.responseText || '{}'); } catch { /* ignore */ }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(data);
+      else reject(new ApiError(data.error || 'Не удалось восстановить базу из файла.', xhr.status, data));
+    };
+    xhr.onerror = () => reject(new ApiError('Сеть недоступна во время загрузки.', 0, {}));
+    xhr.send(file);
+  });
+}
+
 export const uploadUrl = (url) => (url && url.startsWith('/uploads/') ? url : url || '');
