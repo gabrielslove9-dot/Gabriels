@@ -869,7 +869,11 @@ router.post('/operations/:opId/execute', (req, res) => {
   const opId = String(req.params.opId || '');
   const op = buildCatalog().find((entry) => entry.id === opId);
   if (!op) return res.status(404).json({ error: 'Операция недоступна для текущих данных.' });
-  const [head, action, extra] = opId.split(':');
+  const parts = opId.split(':');
+  const head = parts[0];
+  const action = parts[1];
+  const extra = parts[2];
+  const extra2 = parts[3];
   const id = Number(head.replace(/^[a-z]+/, ''));
   const kind = head.replace(/[0-9]/g, '');
 
@@ -881,8 +885,10 @@ router.post('/operations/:opId/execute', (req, res) => {
         const role = perms.roleRow(extra);
         if (!role) return res.status(400).json({ error: 'Роль не найдена.' });
         if (action === 'grant_role') {
-          db.run('INSERT OR REPLACE INTO user_roles (user_id, role_slug, granted_by, granted_at, expires_at) VALUES (?, ?, ?, ?, NULL)',
-            [user.id, extra, req.user.id, Date.now()]);
+          const days = Number(extra2) || 0;
+          const expiresAt = days > 0 ? Date.now() + days * 24 * 60 * 60 * 1000 : null;
+          db.run('INSERT OR REPLACE INTO user_roles (user_id, role_slug, granted_by, granted_at, expires_at) VALUES (?, ?, ?, ?, ?)',
+            [user.id, extra, req.user.id, Date.now(), expiresAt]);
           if (extra === 'owner') {
             db.run('UPDATE users SET is_owner = 1 WHERE id = ?', [user.id]);
             grantBadgeRow(user.id, 'owner', req.user.id, null);
@@ -899,7 +905,10 @@ router.post('/operations/:opId/execute', (req, res) => {
         }
       } else if (action === 'grant_badge' || action === 'revoke_badge') {
         if (!BADGE_KEYS.includes(extra)) return res.status(400).json({ error: 'Значок неизвестен.' });
-        if (action === 'grant_badge') grantBadgeRow(user.id, extra, req.user.id, null);
+        if (action === 'grant_badge') {
+          const days = Number(extra2) || 0;
+          grantBadgeRow(user.id, extra, req.user.id, days > 0 ? Date.now() + days * 24 * 60 * 60 * 1000 : null);
+        }
         else db.run('DELETE FROM user_badges WHERE user_id = ? AND type = ?', [user.id, extra]);
       } else if (action === 'grant_perm' || action === 'revoke_perm') {
         if (!PERMISSION_KEYS.includes(extra)) return res.status(400).json({ error: 'Право неизвестно.' });
@@ -923,6 +932,29 @@ router.post('/operations/:opId/execute', (req, res) => {
         db.run('DELETE FROM sessions WHERE user_id = ?', [user.id]);
       } else if (action === 'reset_ads') {
         db.run('UPDATE users SET ads_per_hour = ? WHERE id = ?', [db.setting('ads_default_frequency', 2), user.id]);
+      } else if (action === 'ads_freq') {
+        const freq = Number(extra);
+        if (!Number.isFinite(freq) || freq < 0 || freq > 50) return res.status(400).json({ error: 'Некорректная частота рекламы.' });
+        db.run('UPDATE users SET ads_per_hour = ? WHERE id = ?', [freq, user.id]);
+      } else if (action === 'grant_ach' || action === 'revoke_ach') {
+        const ach = db.get('SELECT id FROM achievements WHERE slug = ?', [extra]);
+        if (!ach) return res.status(400).json({ error: 'Достижение не найдено.' });
+        if (action === 'grant_ach') {
+          db.run('INSERT OR IGNORE INTO user_achievements (user_id, achievement_id, unlocked_at) VALUES (?, ?, ?)',
+            [user.id, ach.id, Date.now()]);
+        } else {
+          db.run('DELETE FROM user_achievements WHERE user_id = ? AND achievement_id = ?', [user.id, ach.id]);
+        }
+      } else if (action === 'points') {
+        const delta = Number(extra);
+        if (!Number.isFinite(delta) || delta === 0) return res.status(400).json({ error: 'Некорректная сумма очков.' });
+        game.award(user.id, delta, 'owner_adjust');
+      } else if (action === 'privacy') {
+        const privacy = perms.safeJson(user.privacy, {});
+        privacy[extra] = extra2 === 'true' ? true : extra2 === 'false' ? false : extra2;
+        db.run('UPDATE users SET privacy = ? WHERE id = ?', [JSON.stringify(privacy), user.id]);
+      } else if (action === 'reset_privacy') {
+        db.run("UPDATE users SET privacy = '{}' WHERE id = ?", [user.id]);
       } else {
         return res.status(400).json({ error: 'Неизвестная операция.' });
       }
