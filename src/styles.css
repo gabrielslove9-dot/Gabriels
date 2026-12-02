@@ -433,6 +433,43 @@ table.data tr:hover td { background: rgba(139, 92, 246, 0.05); }
 .panel-toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; align-items: center; }
 .panel-toolbar .input, .panel-toolbar .select { width: auto; min-width: 140px; height: 38px; padding: 0 12px; }
 .panel-section { animation: rise 0.3s ease both; }
+
+/* раскладка OWNER PANEL: боковое меню + раздел */
+.panel { display: grid; grid-template-columns: 258px minmax(0, 1fr); gap: 18px; align-items: start; }
+.panel-nav { position: sticky; top: calc(var(--header-h) + 16px); max-height: calc(100vh - var(--header-h) - 32px); display: flex; flex-direction: column; gap: 10px; padding: 14px 12px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line-soft); }
+.panel-brand { display: flex; align-items: center; gap: 10px; padding: 4px 6px 12px; border-bottom: 1px solid var(--line-soft); color: #fde68a; }
+.panel-brand b { font-size: 13px; letter-spacing: 0.08em; }
+.panel-links { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; min-height: 0; }
+.panel-link { display: flex; align-items: center; gap: 9px; width: 100%; padding: 8px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font-size: 12.8px; font-weight: 600; text-align: left; cursor: pointer; transition: background 0.15s ease, color 0.15s ease; }
+.panel-link:hover { background: rgba(255, 255, 255, 0.06); color: #fff; }
+.panel-link.active { background: linear-gradient(120deg, rgba(168, 85, 247, 0.24), rgba(59, 130, 246, 0.16)); color: #fff; box-shadow: inset 0 0 0 1px rgba(168, 85, 247, 0.45); }
+.panel-main { min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.panel-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border-radius: 12px; background: rgba(255, 255, 255, 0.03); border: 1px solid var(--line-soft); }
+.grid-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); gap: 12px; }
+.mini-stat { display: flex; flex-direction: column; gap: 4px; padding: 14px; border-radius: 14px; background: linear-gradient(150deg, rgba(139, 92, 246, 0.14), rgba(59, 130, 246, 0.07)); border: 1px solid var(--line-soft); }
+.mini-stat b { font-size: 22px; font-weight: 900; letter-spacing: -0.02em; }
+.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-items: center; padding: 12px; }
+.bulk-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px; }
+.table-wrap { overflow-x: auto; border-radius: 14px; border: 1px solid var(--line-soft); }
+.table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 720px; }
+.table th { text-align: left; padding: 10px 12px; background: rgba(255, 255, 255, 0.04); color: var(--dim); font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; }
+.table td { padding: 10px 12px; border-top: 1px solid var(--line-soft); vertical-align: middle; }
+.table tbody tr:hover td { background: rgba(139, 92, 246, 0.05); }
+.table tr.row-open td { background: rgba(168, 85, 247, 0.09); }
+.table tr.row-panel td { background: rgba(255, 255, 255, 0.025); padding: 0; }
+.owner-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; padding: 14px; }
+.action-group { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.03); border: 1px solid var(--line-soft); }
+.input-sm { height: 32px; font-size: 12.5px; padding: 0 10px; }
+.pager { display: flex; align-items: center; gap: 10px; justify-content: flex-end; }
+
+@media (max-width: 980px) {
+  .panel { grid-template-columns: minmax(0, 1fr); }
+  .panel-nav { position: static; max-height: none; }
+  .panel-brand { border-bottom: 0; padding-bottom: 4px; }
+  .panel-links { flex-direction: row; overflow-x: auto; gap: 6px; padding-bottom: 4px; }
+  .panel-link { flex: 0 0 auto; white-space: nowrap; }
+  .table { min-width: 620px; }
+}
 .owner-banner { display: flex; align-items: center; gap: 14px; padding: 18px 20px; border-radius: 16px; background: linear-gradient(120deg, rgba(251,191,36,0.14), rgba(139,92,246,0.12)); border: 1px solid rgba(251,191,36,0.3); margin-bottom: 20px; flex-wrap: wrap; }
 .owner-banner .crown { width: 46px; height: 46px; border-radius: 13px; background: linear-gradient(140deg, #fbbf24, #d97706); display: grid; place-items: center; font-size: 22px; box-shadow: 0 10px 26px rgba(251,191,36,0.3); }
 .pill-list { display: flex; gap: 6px; flex-wrap: wrap; }

@@ -963,12 +963,11 @@ export default function OwnerPanel() {
   const [error, setError] = useState(null);
 
   const go = useCallback((key) => {
-    setParams((prev) => {
-      const next = new URLSearchParams(prev);
-      next.set('section', key);
-      return next;
-    });
-  }, [setParams]);
+    const next = new URLSearchParams(params);
+    next.set('section', key);
+    setParams(next);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [params, setParams]);
 
   useEffect(() => {
     if (!canPanel) return;
