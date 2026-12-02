@@ -51,7 +51,7 @@ async function createApp() {
   app.use('/api', require('./routes/social'));
   app.use('/api', require('./routes/channels'));
   app.use('/api', require('./routes/chats'));
-  app.use('/api/owner', require('./routes/owner'));
+  app.use('/api/owner', require('./routes/owner').router);
 
   app.get('/api/health', (req, res) => {
     res.json({
