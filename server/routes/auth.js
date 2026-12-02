@@ -36,7 +36,6 @@ function sessionPayload(user) {
 /** Выдать роль OWNER по серверному адресу — единственный автоматический путь. */
 function grantOwnerIfConfigured(user, ip) {
   if (!config.isOwnerEmail(user.email)) return false;
-  if (!Number(user.email_verified)) return false;
   const now = Date.now();
   if (!perms.roleRow('owner')) return false;
   const existing = db.get('SELECT user_id FROM user_roles WHERE user_id = ? AND role_slug = ?', [user.id, 'owner']);
@@ -44,7 +43,9 @@ function grantOwnerIfConfigured(user, ip) {
     db.run('INSERT INTO user_roles (user_id, role_slug, granted_by, granted_at, expires_at) VALUES (?, ?, NULL, ?, NULL)',
       [user.id, 'owner', now]);
   }
-  db.run("UPDATE users SET is_owner = 1, ads_per_hour = 0 WHERE id = ?", [user.id]);
+  // Адрес владельца задан в защищённой конфигурации сервера, поэтому подтверждение почты
+  // для него не требуется: владелец не должен зависеть от почтового сервера.
+  db.run('UPDATE users SET is_owner = 1, ads_per_hour = 0, email_verified = 1, verify_token = NULL, verify_expires = NULL WHERE id = ?', [user.id]);
   db.run('INSERT OR IGNORE INTO user_badges (user_id, type, label, color, granted_by, granted_at) VALUES (?, ?, ?, ?, NULL, ?)',
     [user.id, 'owner', 'OWNER', '#fbbf24', now]);
   perms.logAudit(user.id, 'owner.auto_assigned', 'user', user.id, { email: user.email }, ip);
@@ -89,6 +90,23 @@ router.post('/register', auth.rateLimit({ windowMs: 10 * 60 * 1000, max: 12, key
     [userId, 'user', now]);
   game.award(userId, game.POINTS.register, 'register');
   perms.logAudit(userId, 'user.register', 'user', userId, { username: username.value }, req.ip);
+
+  // Владелец с серверного адреса получает OWNER сразу и без подтверждения почты —
+  // вместе с активной сессией, чтобы вкладка «Настройки» появилась немедленно.
+  const ownerAssigned = grantOwnerIfConfigured({ id: userId, email: email.value }, req.ip);
+  if (ownerAssigned) {
+    const { token: sessionToken } = auth.createSession(userId, req, { twofa: 1 });
+    auth.setSessionCookie(res, sessionToken);
+    db.run('UPDATE users SET last_login_at = ? WHERE id = ?', [Date.now(), userId]);
+    const ownerUser = db.get('SELECT * FROM users WHERE id = ?', [userId]);
+    return res.status(201).json({
+      ok: true,
+      userId,
+      ownerAssigned: true,
+      message: 'Аккаунт владельца создан: роль OWNER назначена, подтверждение почты не требуется.',
+      ...sessionPayload(ownerUser),
+    });
+  }
 
   const link = `${origin(req)}/verify?token=${token}`;
   const mail = await auth.sendMail(
@@ -171,6 +189,10 @@ router.post('/login', auth.rateLimit({ windowMs: 10 * 60 * 1000, max: 15, keyPre
   if (user.status === 'suspended') {
     return res.status(403).json({ error: 'Аккаунт приостановлен. Обратитесь в поддержку.' });
   }
+
+  // Вход под серверным адресом владельца всегда восстанавливает роль OWNER без
+  // подтверждения почты — даже если аккаунт был создан раньше.
+  grantOwnerIfConfigured(user, req.ip);
 
   if (Number(user.totp_enabled)) {
     const { token } = auth.createSession(user.id, req, { twofa: 0, ttl: 5 * 60 * 1000 });

@@ -38,6 +38,7 @@ export default function Auth() {
   const register = () => run(async () => {
     try {
       const data = await api('/auth/register', { method: 'POST', body: { email: form.email, username: form.username, password: form.password } });
+      if (data.user) { finish(data); return; }
       setInfo(data.verification_url || 'Письмо с подтверждением отправлено на указанную почту.');
       setStep('verify');
     } catch (error) {
