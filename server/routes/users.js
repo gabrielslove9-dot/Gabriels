@@ -195,7 +195,8 @@ function canMessage(viewerId, target, privacy) {
   return true;
 }
 
-function followListHandler(req, res) {
+function followListHandler(list) {
+  return (req, res) => {
   const username = String(req.params.username || '').toLowerCase();
   const user = db.get('SELECT * FROM users WHERE username_lower = ?', [username]);
   if (!user) return res.status(404).json({ error: 'Профиль не найден.' });
@@ -205,14 +206,17 @@ function followListHandler(req, res) {
   if (!privacy.showFollowers && !isSelf && !perms.hasPermission(viewerId, 'content.moderate')) {
     return res.status(403).json({ error: 'Список подписчиков скрыт настройками приватности.' });
   }
-  const list = req.params.list;
   const rows = list === 'followers'
     ? db.all(`SELECT u.* FROM follows f JOIN users u ON u.id = f.follower_id
               WHERE f.following_id = ? AND u.status != 'deleted' ORDER BY f.created_at DESC LIMIT 200`, [user.id])
     : db.all(`SELECT u.* FROM follows f JOIN users u ON u.id = f.following_id
               WHERE f.follower_id = ? AND u.status != 'deleted' ORDER BY f.created_at DESC LIMIT 200`, [user.id]);
   res.json({ items: rows.map((row) => perms.publicUser(row)) });
-});
+  };
+}
+
+router.get('/:username/followers', followListHandler('followers'));
+router.get('/:username/following', followListHandler('following'));
 
 router.post('/:id/follow', (req, res) => {
   if (!req.user) return res.status(401).json({ error: 'Требуется вход.' });
