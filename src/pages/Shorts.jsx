@@ -149,7 +149,7 @@ function ShortViewer({ items, startIndex, onClose }) {
     const node = scroller.current;
     if (!node) return;
     const target = node.children[startIndex];
-    if (target) node.scrollTop = target.offsetTop;
+    if (target) target.scrollIntoView({ block: 'start' });
   }, [startIndex]);
 
   useEffect(() => {
