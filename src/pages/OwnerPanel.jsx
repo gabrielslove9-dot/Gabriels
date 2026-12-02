@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { api } from '../api';
+import { api, uploadBackup } from '../api';
 import { useApp } from '../store';
 import { Avatar, Badges, Empty, Icon, Spinner, fmtCount, timeAgo } from '../components/ui';
 
@@ -795,6 +795,7 @@ function BackupsSection() {
   const { toast } = useApp();
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const load = useCallback(() => { ownerApi('/backups').then(setData).catch((error) => toast(error.message, 'error')); }, [toast]);
   useEffect(load, [load]);
 
@@ -816,9 +817,25 @@ function BackupsSection() {
     } catch (error) { toast(error.message, 'error'); }
   };
 
+  const onUpload = async (event) => {
+    const file = event.target.files && event.target.files[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!window.confirm(`Восстановить базу из файла ${file.name}? Текущие данные будут заменены.`)) return;
+    setUploading(true);
+    try {
+      const res = await uploadBackup(file);
+      setData({ backups: res.backups });
+      toast('База восстановлена из файла.', 'success');
+    } catch (error) { toast(error.message, 'error'); } finally { setUploading(false); }
+  };
+
   return (
     <>
       <SectionHead title="Резервные копии" sub="Сохранение и восстановление базы данных">
+        <a className="btn btn-ghost btn-sm" href="/api/owner/backups/current/download" download>
+          <Icon name="disk" size={14} /> Скачать базу
+        </a>
         <button className="btn btn-primary btn-sm" disabled={busy} onClick={create}>Создать копию</button>
       </SectionHead>
       {!data ? <Spinner /> : null}
@@ -829,9 +846,22 @@ function BackupsSection() {
               <b>{backup.name}</b>
               <div className="small dim">{(backup.size / 1024).toFixed(0)} КБ · {timeAgo(backup.created_at)}</div>
             </div>
-            <button className="btn btn-ghost btn-sm" onClick={() => restore(backup.name)}>Восстановить</button>
+            <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+              <a className="btn btn-ghost btn-sm" href={`/api/owner/backups/${encodeURIComponent(backup.name)}/download`} download>Скачать</a>
+              <button className="btn btn-ghost btn-sm" onClick={() => restore(backup.name)}>Восстановить</button>
+            </div>
           </div>
         ))}
+        <div className="card">
+          <b>Восстановить из файла</b>
+          <p className="small dim" style={{ margin: '4px 0 10px' }}>
+            Загрузите ранее скачанную копию .sqlite — база вернётся к состоянию на момент копии. Перед этим сделайте свежую копию.
+          </p>
+          <label className="btn btn-ghost btn-sm" style={{ display: 'inline-flex', cursor: uploading ? 'default' : 'pointer', opacity: uploading ? 0.6 : 1 }}>
+            {uploading ? 'Загружаем…' : 'Выбрать файл .sqlite'}
+            <input type="file" accept=".sqlite,application/octet-stream" style={{ display: 'none' }} onChange={onUpload} disabled={uploading} />
+          </label>
+        </div>
         {data && !data.backups.length ? <Empty icon="disk" title="Копий пока нет" text="Создайте первую резервную копию базы." /> : null}
       </div>
     </>
