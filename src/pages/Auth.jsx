@@ -250,7 +250,7 @@ export default function Auth() {
               <div className="owner-claim">
                 <div className="row" style={{ gap: 8 }}><Icon name="crown" size={16} /><b>Владелец платформы</b></div>
                 <p className="small dim">
-                  Если вы вошли в аккаунт с серверным адресом владельца и подтвердили почту, активируйте роль OWNER.
+                  Аккаунт с серверным адресом владельца получает роль OWNER автоматически, подтверждение почты не требуется. Код ниже нужен только для привязки старого аккаунта.
                 </p>
                 <div className="row" style={{ gap: 8 }}>
                   <input className="input" value={form.code} onChange={set('code')} placeholder="Код владельца (если настроен)" />
