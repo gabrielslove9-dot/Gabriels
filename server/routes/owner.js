@@ -965,11 +965,25 @@ router.post('/operations/:opId/execute', (req, res) => {
         if (Number(role.is_system) === 1) return res.status(400).json({ error: 'Системную роль удалить нельзя.' });
         db.run('DELETE FROM user_roles WHERE role_slug = ?', [role.slug]);
         db.run('DELETE FROM roles WHERE slug = ?', [role.slug]);
-      } else {
+      } else if (action === 'grant_perm' || action === 'revoke_perm') {
         if (!PERMISSION_KEYS.includes(extra)) return res.status(400).json({ error: 'Право неизвестно.' });
         const list = perms.safeJson(role.permissions, []);
         const next = action === 'grant_perm' ? Array.from(new Set([...list, extra])) : list.filter((p) => p !== extra);
         db.run('UPDATE roles SET permissions = ? WHERE slug = ?', [JSON.stringify(next), role.slug]);
+      } else if (action === 'set_badge') {
+        if (!BADGE_KEYS.includes(extra)) return res.status(400).json({ error: 'Значок неизвестен.' });
+        db.run('UPDATE roles SET badge = ? WHERE slug = ?', [extra, role.slug]);
+      } else if (action === 'set_color') {
+        if (!/^#[0-9a-fA-F]{6}$/.test(String(extra))) return res.status(400).json({ error: 'Некорректный цвет.' });
+        db.run('UPDATE roles SET color = ? WHERE slug = ?', [extra, role.slug]);
+      } else if (action === 'set_icon') {
+        db.run('UPDATE roles SET icon = ? WHERE slug = ?', [extra, role.slug]);
+      } else if (action === 'set_priority') {
+        const priority = Number(extra);
+        if (!Number.isFinite(priority)) return res.status(400).json({ error: 'Некорректный приоритет.' });
+        db.run('UPDATE roles SET priority = ? WHERE slug = ?', [priority, role.slug]);
+      } else {
+        return res.status(400).json({ error: 'Неизвестная операция.' });
       }
     } else if (kind === 'v' || kind === 'p') {
       const table = kind === 'v' ? 'videos' : 'posts';
