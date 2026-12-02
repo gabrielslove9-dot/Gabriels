@@ -125,7 +125,9 @@ router.post('/verify', auth.rateLimit({ windowMs: 10 * 60 * 1000, max: 20, keyPr
   }
   db.run('UPDATE users SET email_verified = 1, verify_token = NULL, verify_expires = NULL WHERE id = ?', [user.id]);
   game.award(user.id, game.POINTS.verify_email, 'verify_email');
-  const becameOwner = grantOwnerIfConfigured(user, req.ip);
+  // Роль OWNER проверяется по записи ПОСЛЕ установки email_verified.
+  const verifiedUser = db.get('SELECT * FROM users WHERE id = ?', [user.id]);
+  const becameOwner = grantOwnerIfConfigured(verifiedUser, req.ip);
   const fresh = db.get('SELECT * FROM users WHERE id = ?', [user.id]);
   const { token: sessionToken } = auth.createSession(user.id, req, { twofa: 1 });
   auth.setSessionCookie(res, sessionToken);
