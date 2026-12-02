@@ -634,26 +634,89 @@ function buildCatalog() {
   const reports = db.all('SELECT id, target_type FROM reports ORDER BY id DESC LIMIT 100');
   const tracks = db.all('SELECT id, title FROM music_tracks ORDER BY id LIMIT 100');
 
+  // Сроки статусов: бессрочно, 7, 30, 90, 180 и 365 дней — каждая операция пишет свой expires_at.
+  const ROLE_TERMS = [0, 7, 30, 90, 180, 365];
+  const BADGE_TERMS = [0, 30, 90, 365];
+  const POINT_DELTAS = [10, 50, 100, 250, 500, 1000, -10, -50, -100, -250];
+  const ADS_FREQS = [0, 1, 2, 3, 5, 10];
+  const PRIVACY_OPS = [
+    ['profilePublic', 'true', 'Открыть профиль'],
+    ['profilePublic', 'false', 'Закрыть профиль'],
+    ['showFollowers', 'true', 'Показывать подписчиков'],
+    ['showFollowers', 'false', 'Скрыть подписчиков'],
+    ['showSaved', 'true', 'Показывать сохранённое'],
+    ['showSaved', 'false', 'Скрыть сохранённое'],
+    ['allowMessages', 'everyone', 'Разрешить сообщения всем'],
+    ['allowMessages', 'followers', 'Сообщения только от подписок'],
+    ['allowMessages', 'nobody', 'Запретить сообщения'],
+  ];
+  const achievements = db.all('SELECT slug, name FROM achievements ORDER BY id');
+
+  // Текущие связи читаем пакетно, чтобы каталог не делал запрос на каждую пару.
+  const mapSets = (rows, key, value) => {
+    const out = new Map();
+    for (const row of rows) {
+      if (!out.has(row[key])) out.set(row[key], new Set());
+      out.get(row[key]).add(row[value]);
+    }
+    return out;
+  };
+  const heldRoles = mapSets(db.all('SELECT user_id, role_slug FROM user_roles'), 'user_id', 'role_slug');
+  const heldBadges = mapSets(db.all('SELECT user_id, type FROM user_badges'), 'user_id', 'type');
+  const heldPerms = mapSets(db.all('SELECT user_id, permission FROM user_permissions'), 'user_id', 'permission');
+  const heldAch = mapSets(
+    db.all('SELECT ua.user_id AS user_id, a.slug AS slug FROM user_achievements ua JOIN achievements a ON a.id = ua.achievement_id'),
+    'user_id', 'slug',
+  );
+
   for (const user of users) {
+    const rolesOf = heldRoles.get(user.id) || new Set();
+    const badgesOf = heldBadges.get(user.id) || new Set();
+    const permsOf = heldPerms.get(user.id) || new Set();
+    const achOf = heldAch.get(user.id) || new Set();
+
     for (const role of roles) {
-      const has = !!db.get('SELECT 1 AS x FROM user_roles WHERE user_id = ? AND role_slug = ?', [user.id, role.slug]);
-      if (has) {
-        ops.push({ id: `u${user.id}:revoke_role:${role.slug}`, category: 'roles', title: `Снять роль ${role.name} — @${user.username}`, danger: role.slug === 'owner', target: { type: 'user', id: user.id } });
-      } else {
-        ops.push({ id: `u${user.id}:grant_role:${role.slug}`, category: 'roles', title: `Выдать роль ${role.name} — @${user.username}`, danger: role.slug === 'owner', target: { type: 'user', id: user.id } });
+      for (const days of ROLE_TERMS) {
+        ops.push({
+          id: `u${user.id}:grant_role:${role.slug}:${days}`,
+          category: 'roles',
+          title: `Выдать роль ${role.name} — @${user.username} (${days ? `${days} дн.` : 'бессрочно'})`,
+          danger: role.slug === 'owner',
+          target: { type: 'user', id: user.id },
+        });
+      }
+      if (rolesOf.has(role.slug)) {
+        ops.push({
+          id: `u${user.id}:revoke_role:${role.slug}`,
+          category: 'roles',
+          title: `Снять роль ${role.name} — @${user.username}`,
+          danger: role.slug === 'owner',
+          target: { type: 'user', id: user.id },
+        });
       }
     }
+
     for (const badge of BADGE_KEYS) {
-      const has = !!db.get('SELECT 1 AS x FROM user_badges WHERE user_id = ? AND type = ?', [user.id, badge]);
-      ops.push({
-        id: `u${user.id}:${has ? 'revoke_badge' : 'grant_badge'}:${badge}`,
-        category: 'badges',
-        title: `${has ? 'Снять' : 'Выдать'} значок ${badge} — @${user.username}`,
-        danger: false, target: { type: 'user', id: user.id },
-      });
+      for (const days of BADGE_TERMS) {
+        ops.push({
+          id: `u${user.id}:grant_badge:${badge}:${days}`,
+          category: 'badges',
+          title: `Выдать значок ${badge} — @${user.username} (${days ? `${days} дн.` : 'бессрочно'})`,
+          danger: false, target: { type: 'user', id: user.id },
+        });
+      }
+      if (badgesOf.has(badge)) {
+        ops.push({
+          id: `u${user.id}:revoke_badge:${badge}`,
+          category: 'badges',
+          title: `Снять значок ${badge} — @${user.username}`,
+          danger: false, target: { type: 'user', id: user.id },
+        });
+      }
     }
+
     for (const permission of PERMISSION_KEYS) {
-      const has = !!db.get('SELECT 1 AS x FROM user_permissions WHERE user_id = ? AND permission = ?', [user.id, permission]);
+      const has = permsOf.has(permission);
       ops.push({
         id: `u${user.id}:${has ? 'revoke_perm' : 'grant_perm'}:${permission}`,
         category: 'permissions',
@@ -661,18 +724,93 @@ function buildCatalog() {
         danger: permission === 'panel.access', target: { type: 'user', id: user.id },
       });
     }
-    for (const [action, label] of [['ban', 'Заблокировать'], ['unban', 'Разблокировать'], ['verify', 'Подтвердить почту'], ['unverify', 'Снять подтверждение'], ['logout_all', 'Завершить все сессии'], ['reset_ads', 'Сбросить частоту рекламы']]) {
+
+    for (const ach of achievements) {
+      const has = achOf.has(ach.slug);
+      ops.push({
+        id: `u${user.id}:${has ? 'revoke_ach' : 'grant_ach'}:${ach.slug}`,
+        category: 'achievements',
+        title: `${has ? 'Забрать' : 'Выдать'} достижение «${ach.name}» — @${user.username}`,
+        danger: false, target: { type: 'user', id: user.id },
+      });
+    }
+
+    for (const delta of POINT_DELTAS) {
+      ops.push({
+        id: `u${user.id}:points:${delta}`,
+        category: 'rewards',
+        title: `${delta > 0 ? 'Начислить' : 'Списать'} ${Math.abs(delta)} очков — @${user.username}`,
+        danger: delta < 0, target: { type: 'user', id: user.id },
+      });
+    }
+
+    for (const [key, value, label] of PRIVACY_OPS) {
+      ops.push({
+        id: `u${user.id}:privacy:${key}:${value}`,
+        category: 'privacy',
+        title: `${label} — @${user.username}`,
+        danger: false, target: { type: 'user', id: user.id },
+      });
+    }
+
+    for (const freq of ADS_FREQS) {
+      ops.push({
+        id: `u${user.id}:ads_freq:${freq}`,
+        category: 'ads',
+        title: `Частота рекламы ${freq}/час — @${user.username}`,
+        danger: false, target: { type: 'user', id: user.id },
+      });
+    }
+
+    for (const [action, label] of [['ban', 'Заблокировать'], ['unban', 'Разблокировать'], ['verify', 'Подтвердить почту'], ['unverify', 'Снять подтверждение'], ['logout_all', 'Завершить все сессии'], ['reset_ads', 'Сбросить частоту рекламы'], ['reset_privacy', 'Сбросить настройки приватности']]) {
       ops.push({ id: `u${user.id}:${action}`, category: 'accounts', title: `${label} — @${user.username}`, danger: action === 'ban', target: { type: 'user', id: user.id } });
     }
   }
 
+  const ROLE_COLORS = ['#a855f7', '#2563eb', '#06b6d4', '#22c55e', '#eab308', '#ef4444', '#ec4899', '#94a3b8'];
+  const ROLE_ICONS = ['⭐', '🔥', '👑', '💎', '🛡️', '🎬', '📰', '🤝'];
+  const ROLE_PRIORITIES = [1, 10, 50, 100, 500];
+
   for (const role of roles) {
+    const rolePerms = perms.safeJson(role.permissions, []);
     for (const permission of PERMISSION_KEYS) {
-      const has = perms.safeJson(role.permissions, []).includes(permission) || perms.safeJson(role.permissions, []).includes('*');
+      const has = rolePerms.includes(permission) || rolePerms.includes('*');
       ops.push({
         id: `r${role.slug}:${has ? 'revoke_perm' : 'grant_perm'}:${permission}`,
         category: 'role_matrix',
         title: `${has ? 'Убрать' : 'Добавить'} право ${permission} у роли ${role.name}`,
+        danger: role.slug === 'owner', target: { type: 'role', id: role.slug },
+      });
+    }
+    for (const badge of BADGE_KEYS) {
+      ops.push({
+        id: `r${role.slug}:set_badge:${badge}`,
+        category: 'role_matrix',
+        title: `Значок роли ${role.name} → ${badge}`,
+        danger: role.slug === 'owner', target: { type: 'role', id: role.slug },
+      });
+    }
+    for (const color of ROLE_COLORS) {
+      ops.push({
+        id: `r${role.slug}:set_color:${color}`,
+        category: 'role_matrix',
+        title: `Цвет роли ${role.name} → ${color}`,
+        danger: false, target: { type: 'role', id: role.slug },
+      });
+    }
+    for (const icon of ROLE_ICONS) {
+      ops.push({
+        id: `r${role.slug}:set_icon:${icon}`,
+        category: 'role_matrix',
+        title: `Значок-иконка роли ${role.name} → ${icon}`,
+        danger: false, target: { type: 'role', id: role.slug },
+      });
+    }
+    for (const priority of ROLE_PRIORITIES) {
+      ops.push({
+        id: `r${role.slug}:set_priority:${priority}`,
+        category: 'role_matrix',
+        title: `Приоритет роли ${role.name} → ${priority}`,
         danger: role.slug === 'owner', target: { type: 'role', id: role.slug },
       });
     }
