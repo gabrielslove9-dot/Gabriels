@@ -171,6 +171,27 @@ export function RoleTags({ roles = [], max = 3 }) {
   );
 }
 
+/** Метка роли/статуса рядом с именем: OWNER, выданная роль или «Пользователь». */
+export function RoleLabel({ user }) {
+  if (!user) return null;
+  if (user.is_owner) {
+    return <span className="role-tag role-tag-owner">OWNER</span>;
+  }
+  const roles = (user.roles || [])
+    .filter((r) => r && (r.slug || r.key) !== 'user')
+    .sort((a, b) => (Number(b.priority) || 0) - (Number(a.priority) || 0));
+  const top = roles[0];
+  if (top) {
+    const color = top.color || '#a855f7';
+    return (
+      <span className="role-tag" style={{ color, background: `${color}22`, border: `1px solid ${color}66` }}>
+        {top.name || top.slug || top.key}
+      </span>
+    );
+  }
+  return <span className="role-tag role-tag-plain">Пользователь</span>;
+}
+
 export function Spinner({ label }) {
   return (
     <div className="loading-block">

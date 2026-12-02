@@ -204,6 +204,8 @@ img { max-width: 100%; display: block; }
 
 .badge-svg { flex: 0 0 auto; filter: drop-shadow(0 0 5px currentColor); }
 .role-tag { font-size: 9.5px; font-weight: 800; letter-spacing: 0.05em; padding: 1px 6px; border-radius: 5px; text-transform: uppercase; }
+.role-tag-owner { color: #f5d0fe; background: linear-gradient(135deg, rgba(168, 85, 247, 0.5), rgba(59, 130, 246, 0.35)); border: 1px solid rgba(232, 121, 249, 0.75); box-shadow: 0 0 12px rgba(168, 85, 247, 0.35); }
+.role-tag-plain { color: #a8a1c4; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.13); }
 
 .owner-mark {
   display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 6px;
