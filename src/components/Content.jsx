@@ -5,6 +5,7 @@ import { useApp } from '../store';
 import {
   Avatar, Badges, Empty, Icon, Modal, Spinner, TextareaAuto, fmtCount, fmtDuration, timeAgo,
 } from './ui';
+import { RoleLabel } from './ui';
 
 const REACTIONS = [
   { type: 'like', icon: 'heart', label: 'Нравится' },
@@ -23,7 +24,7 @@ export function UserChip({ user, size = 40, sub, badges = true, onClick }) {
         <div className="row" style={{ gap: 5, fontWeight: 700, fontSize: 14 }}>
           <span className="ellipsis">{user.username}</span>
           {badges ? <Badges badges={user.badges} size={13} /> : null}
-          {user.is_owner ? <span className="tag tag-owner">OWNER</span> : null}
+          <RoleLabel user={user} />
         </div>
         {sub ? <div className="small dim ellipsis">{sub}</div> : null}
       </div>
@@ -250,6 +251,7 @@ export function CommentsBlock({ targetType, targetId, count }) {
             <div className="row" style={{ gap: 6 }}>
               <Link to={`/u/${c.author.username}`} style={{ fontWeight: 700, fontSize: 13 }}>{c.author.username}</Link>
               <Badges badges={c.author.badges} size={12} />
+              <RoleLabel user={c.author} />
               <span className="small dim">{timeAgo(c.created_at)}</span>
             </div>
             <p className="comment-body">{c.body}</p>

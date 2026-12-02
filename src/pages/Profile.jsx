@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api, uploadFile } from '../api';
 import { useApp } from '../store';
-import { Avatar, Badges, Empty, Icon, Modal, RoleTags, Spinner, fmtCount, timeAgo } from '../components/ui';
+import { Avatar, Badges, Empty, Icon, Modal, RoleLabel, RoleTags, Spinner, fmtCount, timeAgo } from '../components/ui';
 import { FollowButton, VideoCard } from '../components/Content';
 
 function Stat({ value, label }) {
@@ -92,7 +92,7 @@ export default function Profile() {
           <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
             <h1 className="profile-name">{u.username}</h1>
             <Badges badges={u.badges} size={18} />
-            {u.is_owner ? <span className="tag tag-owner">OWNER</span> : null}
+            <RoleLabel user={u} />
             <span className="tag">Уровень {u.level}</span>
           </div>
           <RoleTags roles={u.roles} />
