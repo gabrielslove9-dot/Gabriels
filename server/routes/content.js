@@ -225,7 +225,7 @@ router.get('/feed', (req, res) => {
       params: [viewerId, viewerId, ...hidden], limit, offset,
     });
     videos = fetchVideos({
-      where: [`(v.author_id IN (SELECT following_id FROM follows WHERE follower_id = ?))`, vBlockSql].filter(Boolean).join(' AND '),
+      where: [`(v.author_id IN (SELECT following_id FROM follows WHERE follower_id = ?))`, "v.kind = 'long'", vBlockSql].filter(Boolean).join(' AND '),
       params: [viewerId, ...hidden], limit, offset,
     });
   } else if (tab === 'popular') {
@@ -237,7 +237,7 @@ router.get('/feed', (req, res) => {
         + (SELECT COUNT(*) FROM comments c WHERE c.target_type='post' AND c.target_id=p.id AND c.status='published') * 2 DESC`,
     });
     videos = fetchVideos({
-      where: ['v.created_at > ?', vBlockSql].filter(Boolean).join(' AND '),
+      where: ['v.created_at > ?', "v.kind = 'long'", vBlockSql].filter(Boolean).join(' AND '),
       params: [since, ...hidden], limit, offset,
       order: 'v.views DESC, (SELECT COUNT(*) FROM reactions r WHERE r.target_type=\'video\' AND r.target_id=v.id) DESC',
     });
@@ -249,12 +249,12 @@ router.get('/feed', (req, res) => {
         + (p.created_at / 1000000000.0) * 0.0001 DESC`,
     });
     videos = fetchVideos({
-      where: vBlockSql || '', params: hidden, limit, offset,
+      where: ["v.kind = 'long'", vBlockSql].filter(Boolean).join(' AND '), params: hidden, limit, offset,
       order: 'v.views * 0.5 + (SELECT COUNT(*) FROM reactions r WHERE r.target_type=\'video\' AND r.target_id=v.id) * 5 DESC',
     });
   } else {
     posts = fetchPosts({ where: blockSql || '', params: hidden, limit, offset });
-    videos = fetchVideos({ where: vBlockSql || '', params: hidden, limit, offset });
+    videos = fetchVideos({ where: ["v.kind = 'long'", vBlockSql].filter(Boolean).join(' AND '), params: hidden, limit, offset });
   }
 
   let items = [...posts.map((post) => enrichPost(post, viewerId)), ...videos.map((video) => enrichVideo(video, viewerId))]
