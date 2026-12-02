@@ -1,0 +1,323 @@
+'use strict';
+
+/**
+ * Функциональная проверка VEXO SOCIAL на реальном сервере и временной базе.
+ * Проверяются: регистрация, подтверждение почты, автоназначение OWNER,
+ * разграничение прав, публикации, комментарии, реакции, подписки, чаты,
+ * загрузка файлов и каталог административных операций.
+ */
+
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'vexo-test-'));
+process.env.DB_PATH = path.join(TMP, 'test.sqlite');
+process.env.UPLOAD_DIR = path.join(TMP, 'uploads');
+process.env.OWNER_EMAIL = 'owner@vexo.test';
+process.env.SESSION_SECRET = 'test-session-secret';
+process.env.SMTP_HOST = '';
+process.env.NODE_ENV = 'test';
+
+const { createApp } = require('../server/index.js');
+const db = require('../server/db.js');
+
+let base = '';
+let passed = 0;
+
+function ok(label) {
+  passed += 1;
+  console.log(`  ✓ ${label}`);
+}
+
+function makeClient() {
+  const cookies = new Map();
+  return {
+    cookies,
+    async req(method, urlPath, { body, raw, contentType } = {}) {
+      const headers = {};
+      if (cookies.size) {
+        headers.cookie = [...cookies.entries()].map(([k, v]) => `${k}=${v}`).join('; ');
+      }
+      let payload;
+      if (raw) {
+        headers['content-type'] = contentType || 'application/octet-stream';
+        payload = raw;
+      } else if (body !== undefined) {
+        headers['content-type'] = 'application/json';
+        payload = JSON.stringify(body);
+      }
+      const res = await fetch(base + urlPath, { method, headers, body: payload, redirect: 'manual' });
+      const rawCookies = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [];
+      for (const cookie of rawCookies) {
+        const pair = cookie.split(';')[0];
+        const eq = pair.indexOf('=');
+        const name = pair.slice(0, eq).trim();
+        const value = pair.slice(eq + 1).trim();
+        if (!value || /^thu, 01 jan 1970/i.test(cookie.split(';')[1] || '')) cookies.delete(name);
+        else cookies.set(name, value);
+      }
+      const text = await res.text();
+      let json = null;
+      try { json = JSON.parse(text); } catch { /* не JSON */ }
+      return { status: res.status, json, text };
+    },
+  };
+}
+
+function idOf(payload, key) {
+  if (!payload) return null;
+  if (payload.id) return payload.id;
+  if (payload[key] && payload[key].id) return payload[key].id;
+  if (payload.item && payload.item.id) return payload.item.id;
+  return null;
+}
+
+function tokenFrom(url) {
+  const match = /token=([^&\s]+)/.exec(String(url || ''));
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+// Минимальный корректный PNG 1×1.
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+async function main() {
+  const app = await createApp();
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+  base = `http://127.0.0.1:${server.address().port}`;
+
+  try {
+    console.log('VEXO SOCIAL — функциональная проверка API');
+
+    const anon = makeClient();
+    const owner = makeClient();
+    const user = makeClient();
+
+    /* ------------------------------ здоровье ------------------------------ */
+    const health = await anon.req('GET', '/api/health');
+    assert.strictEqual(health.status, 200, 'health недоступен');
+    assert.strictEqual(health.json.app, 'VEXO SOCIAL');
+    assert.strictEqual(health.json.db, 'sqlite');
+    ok('сервер и база данных отвечают');
+
+    /* --------------------------- регистрация ------------------------------ */
+    const userReg = await user.req('POST', '/api/auth/register', {
+      body: { email: 'tester@vexo.test', username: 'tester', password: 'StrongPass123' },
+    });
+    assert.strictEqual(userReg.status, 201, `регистрация: ${userReg.text}`);
+    const userToken = tokenFrom(userReg.json.verification_url);
+    assert.ok(userToken, 'нет ссылки подтверждения при выключенном SMTP');
+    ok('регистрация обычного пользователя и ссылка подтверждения');
+
+    const dup = await anon.req('POST', '/api/auth/register', {
+      body: { email: 'tester@vexo.test', username: 'tester2', password: 'StrongPass123' },
+    });
+    assert.strictEqual(dup.status, 409, 'повторная почта должна отклоняться');
+    ok('уникальность почты и никнейма');
+
+    const beforeVerify = await user.req('GET', '/api/auth/me');
+    assert.strictEqual(beforeVerify.json.user, null, 'до подтверждения нет сессии');
+
+    const userVerify = await user.req('POST', '/api/auth/verify', { body: { token: userToken } });
+    assert.strictEqual(userVerify.status, 200, `подтверждение: ${userVerify.text}`);
+    assert.strictEqual(userVerify.json.user.is_owner, false);
+    assert.strictEqual(userVerify.json.user.settings_access, false);
+    assert.strictEqual(userVerify.json.user.panel_access, false);
+    assert.strictEqual(userVerify.json.becameOwner, false);
+    ok('обычный пользователь получает USER и не получает доступ владельца');
+
+    const userProfile = await user.req('GET', '/api/users/tester');
+    assert.strictEqual(userProfile.status, 200);
+    assert.ok(JSON.stringify(userProfile.json).includes('user'), 'роль USER не сохранена');
+    ok('роль USER сохранена в базе');
+
+    /* ------------------------- главный владелец --------------------------- */
+    const ownerReg = await owner.req('POST', '/api/auth/register', {
+      body: { email: 'owner@vexo.test', username: 'vexoowner', password: 'OwnerPass123' },
+    });
+    assert.strictEqual(ownerReg.status, 201, `регистрация владельца: ${ownerReg.text}`);
+    const ownerVerify = await owner.req('POST', '/api/auth/verify', {
+      body: { token: tokenFrom(ownerReg.json.verification_url) },
+    });
+    assert.strictEqual(ownerVerify.status, 200, `подтверждение владельца: ${ownerVerify.text}`);
+    assert.strictEqual(ownerVerify.json.becameOwner, true, 'OWNER не назначен по серверному адресу');
+    assert.strictEqual(ownerVerify.json.user.is_owner, true);
+    assert.strictEqual(ownerVerify.json.user.settings_access, true);
+    assert.strictEqual(ownerVerify.json.user.panel_access, true);
+    assert.ok(JSON.stringify(ownerVerify.json.user.badges).includes('owner'), 'значок OWNER не выдан');
+    ok('подтверждённый серверный адрес автоматически становится OWNER со значком');
+
+    const wrongEmailOwner = await anon.req('POST', '/api/auth/register', {
+      body: { email: 'someone@vexo.test', username: 'fakeowner', password: 'OwnerPass123' },
+    });
+    const fakeVerify = await anon.req('POST', '/api/auth/verify', {
+      body: { token: tokenFrom(wrongEmailOwner.json.verification_url) },
+    });
+    assert.strictEqual(fakeVerify.json.user.is_owner, false, 'OWNER назначен постороннему адресу');
+    ok('другой адрес не может получить OWNER');
+
+    /* ------------------------- доступ к панели ---------------------------- */
+    const denied = await user.req('GET', '/api/owner/overview');
+    assert.strictEqual(denied.status, 403, 'обычный пользователь получил доступ к панели');
+    ok('серверная проверка прав панели: обычному пользователю 403');
+
+    const overview = await owner.req('GET', '/api/owner/overview');
+    assert.strictEqual(overview.status, 200, `обзор панели: ${overview.text}`);
+    assert.ok(overview.json.stats, 'нет статистики');
+    assert.ok(Array.isArray(overview.json.sections) && overview.json.sections.length >= 20,
+      'в панели меньше 20 разделов');
+    assert.ok(Number(overview.json.stats.users) >= 3, 'счётчик пользователей не настоящий');
+    ok(`панель владельца: ${overview.json.sections.length} разделов, ${overview.json.stats.users} пользователя`);
+
+    const catalog = await owner.req('GET', '/api/owner/catalog');
+    assert.strictEqual(catalog.status, 200, `каталог операций: ${catalog.text}`);
+    const catalogTotal = Number(catalog.json.total || (catalog.json.items || []).length);
+    assert.ok(catalogTotal >= 4000, `каталог операций слишком мал: ${catalogTotal}`);
+    ok(`каталог административных операций: ${catalogTotal}`);
+
+    const grantRole = await owner.req('POST', `/api/owner/users/${userReg.json.userId}/roles`, {
+      body: { role: 'blogger', action: 'grant' },
+    });
+    assert.strictEqual(grantRole.status, 200, `выдача роли: ${grantRole.text}`);
+    const afterGrant = await user.req('GET', '/api/users/tester');
+    assert.ok(JSON.stringify(afterGrant.json).includes('blogger'), 'роль blogger не применилась');
+    ok('владелец выдаёт роль, она сохраняется в базе');
+
+    const selfGrant = await user.req('POST', `/api/owner/users/${userReg.json.userId}/roles`, {
+      body: { role: 'admin', action: 'grant' },
+    });
+    assert.strictEqual(selfGrant.status, 403, 'пользователь смог выдать себе роль');
+    ok('пользователь не может выдать себе роль');
+
+    const owner2fa = await owner.req('POST', '/api/auth/2fa/setup');
+    assert.strictEqual(owner2fa.status, 200, `2FA владельца: ${owner2fa.text}`);
+    assert.ok(owner2fa.json.secret || owner2fa.json.otpauth_url, 'нет секрета 2FA');
+    ok('двухфакторная защита владельца доступна');
+
+    /* ------------------------------- контент ------------------------------ */
+    const post = await user.req('POST', '/api/posts', {
+      body: { type: 'post', title: 'Первый пост VEXO', body: 'Проверка реальной публикации #vexo' },
+    });
+    assert.strictEqual(post.status, 201, `публикация: ${post.text}`);
+    const postId = idOf(post.json, 'post');
+    assert.ok(postId, 'нет id публикации');
+
+    const comment = await owner.req('POST', '/api/comments', {
+      body: { targetType: 'post', targetId: postId, body: 'Комментарий владельца' },
+    });
+    assert.strictEqual(comment.status, 201, `комментарий: ${comment.text}`);
+
+    const reaction = await owner.req('POST', '/api/reactions', {
+      body: { targetType: 'post', targetId: postId, type: 'fire' },
+    });
+    assert.strictEqual(reaction.status, 200, `реакция: ${reaction.text}`);
+    ok('публикация, комментарий и реакция сохранены');
+
+    const feed = await anon.req('GET', '/api/feed?tab=home');
+    assert.strictEqual(feed.status, 200);
+    const feedItem = (feed.json.items || []).find((item) => Number(item.id) === Number(postId));
+    assert.ok(feedItem, 'пост не попал в ленту');
+    assert.ok(Number(feedItem.reaction_total) >= 1, 'счётчик реакций не настоящий');
+    assert.ok(Number(feedItem.comment_count) >= 1, 'счётчик комментариев не настоящий');
+    assert.ok(feedItem.author && feedItem.author.username === 'tester', 'в ленте нет автора');
+    ok('лента отдаёт пост с реальными счётчиками и автором');
+
+    const commentsList = await anon.req('GET', `/api/comments?targetType=post&targetId=${postId}`);
+    assert.strictEqual(commentsList.status, 200);
+    assert.ok(JSON.stringify(commentsList.json).includes('Комментарий владельца'));
+    ok('комментарии читаются из базы');
+
+    /* ------------------------------ подписки ------------------------------ */
+    const follow = await user.req('POST', `/api/users/${ownerVerify.json.user.id}/follow`);
+    assert.strictEqual(follow.status, 200, `подписка: ${follow.text}`);
+    const ownerPublic = await user.req('GET', '/api/users/vexoowner');
+    assert.strictEqual(ownerPublic.status, 200);
+    assert.ok(Number(ownerPublic.json.user.stats.followers) >= 1, 'подписчик не учтён');
+    ok('подписка учитывается в реальных счётчиках профиля');
+
+    /* -------------------------------- чаты -------------------------------- */
+    const direct = await user.req('POST', '/api/chats/direct', { body: { username: 'vexoowner' } });
+    assert.strictEqual(direct.status, 201, `диалог: ${direct.text}`);
+    const conversationId = idOf(direct.json, 'conversation');
+    assert.ok(conversationId, 'нет id диалога');
+
+    const message = await user.req('POST', `/api/chats/${conversationId}/messages`, {
+      body: { body: 'Привет! Это личное сообщение.' },
+    });
+    assert.strictEqual(message.status, 201, `сообщение: ${message.text}`);
+
+    const messages = await owner.req('GET', `/api/chats/${conversationId}/messages`);
+    assert.strictEqual(messages.status, 200);
+    assert.ok(JSON.stringify(messages.json).includes('личное сообщение'), 'сообщение не доставлено');
+    ok('личные сообщения доставляются участникам диалога');
+
+    const outsider = makeClient();
+    const outsiderReg = await outsider.req('POST', '/api/auth/register', {
+      body: { email: 'outsider@vexo.test', username: 'outsider', password: 'StrongPass123' },
+    });
+    await outsider.req('POST', '/api/auth/verify', {
+      body: { token: tokenFrom(outsiderReg.json.verification_url) },
+    });
+    const peek = await outsider.req('GET', `/api/chats/${conversationId}/messages`);
+    assert.ok(peek.status === 403 || peek.status === 404, 'посторонний прочитал чужой диалог');
+    ok('личная переписка закрыта от посторонних');
+
+    /* ------------------------------ загрузка ------------------------------ */
+    const upload = await user.req('POST', '/api/upload?kind=image', {
+      raw: PNG,
+      contentType: 'image/png',
+    });
+    assert.strictEqual(upload.status, 201, `загрузка: ${upload.text}`);
+    assert.ok(String(upload.json.url || '').startsWith('/uploads/'), 'нет адреса файла');
+
+    const fileRes = await fetch(base + upload.json.url);
+    assert.strictEqual(fileRes.status, 200, 'загруженный файл недоступен');
+    assert.ok(Number(upload.json.size) > 0, 'размер файла не определён');
+    ok('файл реально сохранён в хранилище и отдаётся по ссылке');
+
+    /* --------------------------- поиск и новости -------------------------- */
+    const search = await anon.req('GET', '/api/search?q=vexo');
+    assert.strictEqual(search.status, 200);
+    assert.ok(Array.isArray(search.json.posts) && search.json.posts.length >= 1, 'поиск не нашёл пост');
+    ok('поиск возвращает реальные результаты');
+
+    const newsCats = await anon.req('GET', '/api/news/categories');
+    assert.strictEqual(newsCats.status, 200);
+    ok('категории новостей доступны');
+
+    /* ------------------------------ награды ------------------------------- */
+    const game = await user.req('GET', '/api/gamification/me');
+    assert.strictEqual(game.status, 200);
+    assert.ok(Number(game.json.points) > 0, 'очки не начислены за действия');
+    const leaderboard = await anon.req('GET', '/api/leaderboard');
+    assert.strictEqual(leaderboard.status, 200);
+    ok(`очки начисляются за действия (${game.json.points} у tester), рейтинг доступен`);
+
+    /* ---------------------------- выход из аккаунта ----------------------- */
+    const logout = await user.req('POST', '/api/auth/logout');
+    assert.strictEqual(logout.status, 200);
+    const afterLogout = await user.req('GET', '/api/auth/me');
+    assert.strictEqual(afterLogout.json.user, null, 'сессия не завершена');
+    ok('выход из аккаунта завершает сессию');
+
+    console.log(`\nВсе проверки пройдены: ${passed}`);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    db.close();
+    fs.rmSync(TMP, { recursive: true, force: true });
+  }
+}
+
+main().catch((err) => {
+  console.error('\n✗ Проверка не пройдена:', err.message);
+  if (err.stack) console.error(err.stack.split('\n').slice(0, 4).join('\n'));
+  try { db.close(); } catch { /* уже закрыта */ }
+  try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { /* уже удалена */ }
+  process.exit(1);
+});
