@@ -127,13 +127,6 @@ export default function Auth() {
           <div className="stack" style={{ textAlign: 'center' }}>
             <AvatarOrText user={user} />
             <p className="muted">Вы уже вошли как <b>{user.username}</b>.</p>
-            {!user.email_verified ? (
-              <div className="stack">
-                <p className="small dim">Почта не подтверждена — без этого роль OWNER не активируется.</p>
-                <button className="btn btn-ghost" onClick={resend} disabled={busy}>Получить ссылку подтверждения</button>
-                {info ? <p className="small success">{info}</p> : null}
-              </div>
-            ) : null}
             <Link to="/" className="btn btn-primary">На главную</Link>
           </div>
         ) : (
@@ -181,7 +174,7 @@ export default function Auth() {
                     </label>
                     <button className="btn btn-primary btn-lg" onClick={register} disabled={busy}>{busy ? 'Создаём…' : 'Зарегистрироваться'}</button>
                     <p className="small dim">
-                      Новые аккаунты получают роль USER. Роль OWNER назначается только сервером для настроенного адреса владельца после подтверждения почты.
+                      Новые аккаунты получают роль USER. Роль OWNER назначается только сервером для настроенного адреса владельца — подтверждение почты не требуется.
                     </p>
                   </div>
                 )}
