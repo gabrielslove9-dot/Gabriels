@@ -226,14 +226,33 @@ router.post('/forgot', auth.rateLimit({ windowMs: 15 * 60 * 1000, max: 6, keyPre
   const user = db.get('SELECT * FROM users WHERE email = ?', [email.value]);
   const response = { ok: true, message: 'Если аккаунт существует, письмо со ссылкой отправлено.' };
   if (!user) return res.json(response);
-  const token = auth.randomToken(24);
-  db.run('UPDATE users SET reset_token = ?, reset_expires = ? WHERE id = ?',
-    [token, Date.now() + 60 * 60 * 1000, user.id]);
-  const link = `${origin(req)}/reset?token=${token}`;
-  const mail = await auth.sendMail(user.email, 'Восстановление пароля — VEXO SOCIAL',
-    `<p>Сброс пароля: <a href="${link}">${link}</a> (действует 1 час)</p>`);
-  perms.logAudit(user.id, 'auth.reset_requested', 'user', user.id, {}, req.ip);
-  if (!mail.sent) response.reset_url = link;
+
+  const issueReset = () => {
+    const token = auth.randomToken(24);
+    db.run('UPDATE users SET reset_token = ?, reset_expires = ? WHERE id = ?',
+      [token, Date.now() + 60 * 60 * 1000, user.id]);
+    return `${origin(req)}/reset?token=${token}`;
+  };
+
+  // Ссылку сброса нельзя отдавать в ответе кому угодно: это позволило бы захватить аккаунт.
+  // Владельцу она выдаётся только вместе с серверным секретом OWNER_SETUP_SECRET.
+  const ownerAccount = config.isOwnerEmail(user.email);
+  const secretOk = Boolean(config.OWNER_SETUP_SECRET)
+    && String(req.body.secret || '') === config.OWNER_SETUP_SECRET;
+
+  if (!ownerAccount || !secretOk) {
+    const link = issueReset();
+    await auth.sendMail(user.email, 'Восстановление пароля — VEXO SOCIAL',
+      `<p>Сброс пароля: <a href="${link}">${link}</a> (действует 1 час)</p>`);
+    perms.logAudit(user.id, 'auth.reset_requested', 'user', user.id, {}, req.ip);
+    if (ownerAccount) response.hint = 'Для сброса без почты укажите код владельца.';
+    return res.json(response);
+  }
+
+  const link = issueReset();
+  perms.logAudit(user.id, 'auth.reset_requested_owner_code', 'user', user.id, {}, req.ip);
+  response.message = 'Код владельца принят. Задайте новый пароль.';
+  response.reset_url = link;
   return res.json(response);
 });
 

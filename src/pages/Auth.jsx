@@ -33,9 +33,19 @@ export default function Auth() {
   };
 
   const register = () => run(async () => {
-    const data = await api('/auth/register', { method: 'POST', body: { email: form.email, username: form.username, password: form.password } });
-    setInfo(data.verification_url || 'Письмо с подтверждением отправлено на указанную почту.');
-    setStep('verify');
+    try {
+      const data = await api('/auth/register', { method: 'POST', body: { email: form.email, username: form.username, password: form.password } });
+      setInfo(data.verification_url || 'Письмо с подтверждением отправлено на указанную почту.');
+      setStep('verify');
+    } catch (error) {
+      if (/уже существует/i.test(error.message)) {
+        setMode('login');
+        setForm((f) => ({ ...f, identifier: f.email }));
+        setInfo('Этот адрес уже зарегистрирован. Войдите с паролем или нажмите «Забыли пароль?».');
+        return;
+      }
+      throw error;
+    }
   });
 
   const login = () => run(async () => {
@@ -63,13 +73,13 @@ export default function Auth() {
   });
 
   const resend = () => run(async () => {
-    const data = await api('/auth/resend-verification', { method: 'POST', body: { email: form.email } });
+    const data = await api('/auth/resend-verification', { method: 'POST', body: { email: form.email || (user && user.email) } });
     setInfo(data.verification_url || 'Письмо отправлено повторно.');
   });
 
   const forgot = () => run(async () => {
-    const data = await api('/auth/forgot', { method: 'POST', body: { email: form.email } });
-    setInfo(data.reset_url || 'Если аккаунт существует, письмо отправлено.');
+    const data = await api('/auth/forgot', { method: 'POST', body: { email: form.email, secret: form.code } });
+    setInfo(data.reset_url || data.hint || 'Если аккаунт существует, письмо отправлено.');
     if (data.reset_url) { setForm((f) => ({ ...f, token: data.reset_url.split('token=')[1] || '' })); setStep('reset'); }
   });
 
@@ -109,6 +119,13 @@ export default function Auth() {
           <div className="stack" style={{ textAlign: 'center' }}>
             <AvatarOrText user={user} />
             <p className="muted">Вы уже вошли как <b>{user.username}</b>.</p>
+            {!user.email_verified ? (
+              <div className="stack">
+                <p className="small dim">Почта не подтверждена — без этого роль OWNER не активируется.</p>
+                <button className="btn btn-ghost" onClick={resend} disabled={busy}>Получить ссылку подтверждения</button>
+                {info ? <p className="small success">{info}</p> : null}
+              </div>
+            ) : null}
             <Link to="/" className="btn btn-primary">На главную</Link>
           </div>
         ) : (
@@ -131,6 +148,7 @@ export default function Auth() {
                       <span>Пароль</span>
                       <input type="password" value={form.password} onChange={set('password')} autoComplete="current-password" placeholder="••••••••" />
                     </label>
+                    {info ? <p className="small success">{info}</p> : null}
                     <button className="btn btn-primary btn-lg" onClick={login} disabled={busy}>{busy ? 'Входим…' : 'Войти'}</button>
                     <div className="row" style={{ justifyContent: 'space-between' }}>
                       <button className="link-btn" onClick={() => { setStep('forgot'); setInfo(''); }}>Забыли пароль?</button>
@@ -194,7 +212,11 @@ export default function Auth() {
                   <span>Почта аккаунта</span>
                   <input type="email" value={form.email} onChange={set('email')} />
                 </label>
-                <button className="btn btn-primary" onClick={forgot} disabled={busy}>Отправить ссылку</button>
+                <label className="field">
+                  <span>Код владельца (только для аккаунта владельца)</span>
+                  <input value={form.code} onChange={set('code')} placeholder="Если задан на сервере" />
+                </label>
+                <button className="btn btn-primary" onClick={forgot} disabled={busy}>Получить ссылку сброса</button>
                 {info ? <p className="small success">{info}</p> : null}
                 <button className="link-btn" onClick={() => setStep('form')}>Назад ко входу</button>
               </div>
