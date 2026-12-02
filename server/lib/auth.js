@@ -272,7 +272,10 @@ function validateUsername(username) {
     return { ok: false, error: 'Никнейм: 3–24 символа, латиница, цифры, точка или подчёркивание.' };
   }
   if (RESERVED_USERNAMES.has(value.toLowerCase())) {
-    return { ok: false, error: 'Этот никнейм зарезервирован платформой.' };
+    return {
+      ok: false,
+      error: `Никнейм «${value}» зарезервирован платформой (служебное имя). Добавьте цифры или «_» — например, ${value}_1.`,
+    };
   }
   return { ok: true, value };
 }

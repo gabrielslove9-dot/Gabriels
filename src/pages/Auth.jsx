@@ -15,8 +15,12 @@ export default function Auth() {
   const [form, setForm] = useState({ email: '', username: '', password: '', identifier: '', code: '', token: params.get('token') || '' });
   const [info, setInfo] = useState('');
   const [busy, setBusy] = useState(false);
+  const [fieldError, setFieldError] = useState('');
 
-  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+  const set = (key) => (e) => {
+    setFieldError('');
+    setForm((f) => ({ ...f, [key]: e.target.value }));
+  };
 
   const finish = (data) => {
     if (data && data.user) {
@@ -31,7 +35,6 @@ export default function Auth() {
     setInfo('');
     try { await fn(); } catch (error) { toast(error.message, 'error'); } finally { setBusy(false); }
   };
-
   const register = () => run(async () => {
     try {
       const data = await api('/auth/register', { method: 'POST', body: { email: form.email, username: form.username, password: form.password } });
@@ -42,6 +45,10 @@ export default function Auth() {
         setMode('login');
         setForm((f) => ({ ...f, identifier: f.email }));
         setInfo('Этот адрес уже зарегистрирован. Войдите с паролем или нажмите «Забыли пароль?».');
+        return;
+      }
+      if (/никнейм|зарезервирован|занят/i.test(error.message)) {
+        setFieldError(error.message);
         return;
       }
       throw error;
@@ -164,7 +171,8 @@ export default function Auth() {
                     <label className="field">
                       <span>Уникальный никнейм</span>
                       <input value={form.username} onChange={set('username')} autoComplete="nickname" placeholder="vexo_user" maxLength={24} />
-                      <small className="dim">3–24 символа: латиница, цифры, «_».</small>
+                      <small className="dim">3–24 символа: латиница, цифры, «_». Служебные имена (admin, owner, vexo, news, shorts…) заняты платформой.</small>
+                      {fieldError ? <small className="error">{fieldError}</small> : null}
                     </label>
                     <label className="field">
                       <span>Пароль</span>
