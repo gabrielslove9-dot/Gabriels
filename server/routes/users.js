@@ -195,7 +195,7 @@ function canMessage(viewerId, target, privacy) {
   return true;
 }
 
-router.get('/:username/:list(followers|following)', (req, res) => {
+function followListHandler(req, res) {
   const username = String(req.params.username || '').toLowerCase();
   const user = db.get('SELECT * FROM users WHERE username_lower = ?', [username]);
   if (!user) return res.status(404).json({ error: 'Профиль не найден.' });
