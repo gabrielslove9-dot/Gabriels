@@ -303,6 +303,40 @@ async function main() {
     assert.strictEqual(leaderboard.status, 200);
     ok(`очки начисляются за действия (${game.json.points} у tester), рейтинг доступен`);
 
+    /* --------------------------- резервные копии -------------------------- */
+    const backupCreate = await owner.req('POST', '/api/owner/backups');
+    assert.strictEqual(backupCreate.status, 201, `создание копии: ${backupCreate.text}`);
+    const backupName = backupCreate.json.name;
+    const cookieHeader = [...owner.cookies.entries()].map(([k, v]) => `${k}=${v}`).join('; ');
+
+    const dl = await fetch(`${base}/api/owner/backups/${encodeURIComponent(backupName)}/download`, { headers: { cookie: cookieHeader } });
+    const backupBytes = Buffer.from(await dl.arrayBuffer());
+    assert.strictEqual(dl.status, 200, 'копия не скачивается');
+    assert.strictEqual(backupBytes.subarray(0, 15).toString('latin1'), 'SQLite format 3', 'скачанный файл не база SQLite');
+
+    const currentDl = await fetch(`${base}/api/owner/backups/current/download`, { headers: { cookie: cookieHeader } });
+    const currentBytes = Buffer.from(await currentDl.arrayBuffer());
+    assert.strictEqual(currentDl.status, 200, 'текущая база не скачивается');
+    assert.strictEqual(currentBytes.subarray(0, 15).toString('latin1'), 'SQLite format 3');
+
+    const foreignDownload = await user.req('GET', '/api/owner/backups/current/download');
+    assert.strictEqual(foreignDownload.status, 403, 'обычный пользователь скачал базу');
+
+    const restoreUpload = await owner.req('POST', '/api/owner/backups/upload', {
+      raw: backupBytes,
+      contentType: 'application/octet-stream',
+    });
+    assert.strictEqual(restoreUpload.status, 201, `восстановление из файла: ${restoreUpload.text}`);
+    const stillLogged = await owner.req('GET', '/api/auth/me');
+    assert.strictEqual(stillLogged.json.user && stillLogged.json.user.is_owner, true, 'после восстановления владелец потерял доступ');
+
+    const badUpload = await owner.req('POST', '/api/owner/backups/upload', {
+      raw: Buffer.from('это не база данных, а обычный текст'),
+      contentType: 'application/octet-stream',
+    });
+    assert.strictEqual(badUpload.status, 400, 'принят файл, который не является базой');
+    ok('копия скачивается на компьютер, восстанавливается из файла и защищена от чужих файлов');
+
     /* ---------------------------- выход из аккаунта ----------------------- */
     const logout = await user.req('POST', '/api/auth/logout');
     assert.strictEqual(logout.status, 200);
