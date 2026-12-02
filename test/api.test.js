@@ -175,11 +175,27 @@ async function main() {
     assert.ok(Number(overview.json.stats.users) >= 3, 'счётчик пользователей не настоящий');
     ok(`панель владельца: ${overview.json.sections.length} разделов, ${overview.json.stats.users} пользователя`);
 
+    // Каталог строится из реальных строк БД: добавляем пользователей и проверяем масштаб.
+    const db = require('../server/db');
+    for (let i = 1; i <= 20; i += 1) {
+      db.run('INSERT INTO users (username, username_lower, email, password_hash, created_at) VALUES (?, ?, ?, ?, ?)',
+        [`seed${i}`, `seed${i}`, `seed${i}@vexo.test`, 'x', Date.now()]);
+    }
+
     const catalog = await owner.req('GET', '/api/owner/catalog');
     assert.strictEqual(catalog.status, 200, `каталог операций: ${catalog.text}`);
     const catalogTotal = Number(catalog.json.total || (catalog.json.items || []).length);
     assert.ok(catalogTotal >= 4000, `каталог операций слишком мал: ${catalogTotal}`);
     ok(`каталог административных операций: ${catalogTotal}`);
+
+    // Операция каталога обязана выполнять настоящее действие: роль с реальным сроком.
+    const tempOp = await owner.req('POST',
+      `/api/owner/operations/${encodeURIComponent(`u${userReg.json.userId}:grant_role:creator:7`)}/execute`);
+    assert.strictEqual(tempOp.status, 200, `временная роль: ${tempOp.text}`);
+    const tempRow = db.get('SELECT expires_at FROM user_roles WHERE user_id = ? AND role_slug = ?',
+      [userReg.json.userId, 'creator']);
+    assert.ok(tempRow && Number(tempRow.expires_at) > Date.now(), 'временная роль без срока окончания');
+    ok('операция каталога выдаёт временную роль с реальным сроком');
 
     const grantRole = await owner.req('POST', `/api/owner/users/${userReg.json.userId}/roles`, {
       body: { role: 'blogger', action: 'grant' },
