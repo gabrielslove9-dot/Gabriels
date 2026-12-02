@@ -76,8 +76,9 @@ function saveStream(req, { folder = 'file', maxBytes = config.MAX_FILE_BYTES, ki
         reject(Object.assign(new Error('Пустой файл.'), { status: 400 }));
         return;
       }
+      // URL строится по реальному каталогу хранения (images/avatars/...), а не по имени профиля.
       resolve({
-        url: `/uploads/${folder}/${filename}`,
+        url: `/uploads/${path.basename(dir)}/${filename}`,
         path: target,
         size,
         mime,
