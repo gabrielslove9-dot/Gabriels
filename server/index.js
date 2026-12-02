@@ -47,7 +47,7 @@ async function createApp() {
   const authRoutes = require('./routes/auth');
   app.use('/api/auth', authRoutes.router);
   app.use('/api/users', require('./routes/users'));
-  app.use('/api', require('./routes/content'));
+  app.use('/api', require('./routes/content').router);
   app.use('/api', require('./routes/social'));
   app.use('/api', require('./routes/channels'));
   app.use('/api', require('./routes/chats'));

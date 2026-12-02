@@ -72,6 +72,20 @@ function award(userId, amount, reason, meta = {}) {
   checkAchievements(userId);
 }
 
+/** Простое ограничение частоты действий (в памяти процесса). */
+const spamBuckets = new Map();
+
+function spamAllows(key, max, windowMs = 60000) {
+  const now = Date.now();
+  const bucket = spamBuckets.get(key);
+  if (!bucket || bucket.reset < now) {
+    spamBuckets.set(key, { count: 1, reset: now + windowMs });
+    return true;
+  }
+  bucket.count += 1;
+  return bucket.count <= max;
+}
+
 function dailyLogin(userId) {
   const since = now() - 20 * 60 * 60 * 1000;
   const recent = db.get(
@@ -83,4 +97,4 @@ function dailyLogin(userId) {
   return true;
 }
 
-module.exports = { POINTS, award, notify, checkAchievements, dailyLogin, levelFor };
+module.exports = { POINTS, award, notify, checkAchievements, dailyLogin, levelFor, spamAllows };

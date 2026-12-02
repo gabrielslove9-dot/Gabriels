@@ -586,6 +586,17 @@ function close() {
   db = null;
 }
 
+/** Восстановление базы из резервной копии (файл SQLite). */
+function restoreFrom(file) {
+  const data = new Uint8Array(fs.readFileSync(file));
+  const next = new SQL.Database(data);
+  next.run('PRAGMA foreign_keys = ON');
+  if (db) db.close();
+  db = next;
+  dirty = true;
+  saveNow();
+}
+
 module.exports = {
-  initDb, run, all, get, insert, transaction, setting, setSetting, saveNow, close, DB_PATH,
+  initDb, run, all, get, insert, transaction, setting, setSetting, saveNow, close, restoreFrom, DB_PATH,
 };
