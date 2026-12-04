@@ -9,7 +9,7 @@ export default function Settings() {
   const navigate = useNavigate();
   const [overview, setOverview] = useState(null);
   const [denied, setDenied] = useState(false);
-  const [twofa, setTwofa] = useState({ open: false, secret: '', code: '', enabled: false, step: 'setup' });
+  const [twofa, setTwofa] = useState({ open: false, secret: '', uri: '', code: '', password: '', enabled: false, step: 'setup', recovery: [] });
   const [delOpen, setDelOpen] = useState(false);
   const [password, setPassword] = useState('');
 
@@ -43,26 +43,50 @@ export default function Settings() {
   const startTwofa = async () => {
     try {
       const data = await api('/auth/2fa/setup', { method: 'POST' });
-      setTwofa({ open: true, secret: data.secret || data.base32 || '', code: '', enabled: false, step: 'setup', otpauth: data.otpauth || data.url || '' });
+      setTwofa({
+        open: true,
+        secret: data.secret_formatted || data.secret || data.base32 || '',
+        uri: data.uri || data.otpauth || data.url || '',
+        code: '',
+        password: '',
+        enabled: false,
+        step: 'setup',
+        recovery: [],
+      });
     } catch (e) { toast(e.message, 'error'); }
   };
 
   const enableTwofa = async () => {
     try {
-      await api('/auth/2fa/enable', { method: 'POST', body: { code: twofa.code } });
-      toast('Двухфакторная защита включена.', 'success');
-      setTwofa((t) => ({ ...t, open: false, enabled: true }));
+      const data = await api('/auth/2fa/enable', { method: 'POST', body: { code: twofa.code } });
+      setTwofa((t) => ({ ...t, step: 'codes', recovery: data.recovery_codes || [], code: '' }));
+      toast('Вторая защита включена.', 'success');
       await refresh();
     } catch (e) { toast(e.message, 'error'); }
   };
 
   const disableTwofa = async () => {
     try {
-      await api('/auth/2fa/disable', { method: 'POST', body: { code: twofa.code } });
-      toast('Двухфакторная защита отключена.', 'info');
-      setTwofa((t) => ({ ...t, open: false, enabled: false }));
+      await api('/auth/2fa/disable', { method: 'POST', body: { password: twofa.password } });
+      toast('Вторая защита отключена.', 'info');
+      setTwofa({ open: false, secret: '', uri: '', code: '', password: '', enabled: false, step: 'setup', recovery: [] });
       await refresh();
     } catch (e) { toast(e.message, 'error'); }
+  };
+
+  const regenerateRecovery = async () => {
+    try {
+      const data = await api('/auth/2fa/recovery-codes', { method: 'POST', body: { password: twofa.password } });
+      setTwofa((t) => ({ ...t, step: 'codes', recovery: data.recovery_codes || [] }));
+      toast('Новые коды восстановления созданы.', 'success');
+    } catch (e) { toast(e.message, 'error'); }
+  };
+
+  const copyRecovery = async () => {
+    try {
+      await navigator.clipboard.writeText(twofa.recovery.join('\n'));
+      toast('Коды скопированы.', 'success');
+    } catch (e) { toast('Не удалось скопировать — выделите коды вручную.', 'error'); }
   };
 
   const deleteAccount = async () => {
@@ -126,9 +150,11 @@ export default function Settings() {
               {twofa.enabled ? 'Включена — при входе требуется код из приложения.' : 'Рекомендуется для владельца платформы.'}
             </p>
           </div>
-          {twofa.enabled
-            ? <button className="btn btn-ghost btn-sm" onClick={() => setTwofa((t) => ({ ...t, open: true, code: '' }))}>Отключить</button>
-            : <button className="btn btn-primary btn-sm" onClick={startTwofa}>Включить 2FA</button>}
+          {twofa.enabled ? (
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+              <button className="btn btn-ghost btn-sm" onClick={() => setTwofa((t) => ({ ...t, open: true, step: 'manage', password: '' }))}>Коды и отключение</button>
+            </div>
+          ) : <button className="btn btn-primary btn-sm" onClick={startTwofa}>Включить 2FA</button>}
         </div>
         <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
           <div>
@@ -176,21 +202,44 @@ export default function Settings() {
         </div>
       </section>
 
-      <Modal open={twofa.open} onClose={() => setTwofa((t) => ({ ...t, open: false }))} title={twofa.enabled ? 'Отключение 2FA' : 'Подключение 2FA'}>
+      <Modal open={twofa.open} onClose={() => setTwofa((t) => ({ ...t, open: false }))} title={twofa.step === 'codes' ? 'Коды восстановления' : twofa.enabled ? 'Вторая защита владельца' : 'Подключение второй защиты'}>
         <div className="stack">
-          {!twofa.enabled ? (
+          {twofa.step === 'codes' ? (
             <>
-              <p className="small">Добавьте секрет в приложение-аутентификатор и введите код.</p>
-              <code className="secret-box">{twofa.secret}</code>
-              {twofa.otpauth ? <a className="small" href={twofa.otpauth}>Открыть в приложении</a> : null}
+              <p className="small">Сохраните эти коды в надёжном месте. Каждый код одноразовый и заменяет код из приложения. После закрытия окна коды больше не показываются.</p>
+              <pre className="secret-box">{twofa.recovery.join('\n')}</pre>
+              <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                <button className="btn btn-primary btn-sm" onClick={copyRecovery}>Скопировать коды</button>
+                <button className="btn btn-ghost btn-sm" onClick={() => setTwofa((t) => ({ ...t, open: false, step: 'manage', recovery: [] }))}>Готово</button>
+              </div>
             </>
           ) : null}
-          <label className="field"><span>Код из приложения</span>
-            <input value={twofa.code} inputMode="numeric" maxLength={6} onChange={(e) => setTwofa((t) => ({ ...t, code: e.target.value }))} />
-          </label>
-          {twofa.enabled
-            ? <button className="btn btn-ghost danger" onClick={disableTwofa}>Отключить 2FA</button>
-            : <button className="btn btn-primary" onClick={enableTwofa} disabled={twofa.code.length < 6}>Включить</button>}
+
+          {twofa.step !== 'codes' && !twofa.enabled ? (
+            <>
+              <p className="small">1. Добавьте секрет в приложение-аутентификатор (Google Authenticator, Aegis, 1Password).</p>
+              <code className="secret-box">{twofa.secret}</code>
+              {twofa.uri ? <a className="small" href={twofa.uri}>Открыть в приложении-аутентификаторе</a> : null}
+              <p className="small">2. Введите 6-значный код, который покажет приложение.</p>
+              <label className="field"><span>Код из приложения</span>
+                <input value={twofa.code} inputMode="numeric" maxLength={6} autoComplete="one-time-code" onChange={(e) => setTwofa((t) => ({ ...t, code: e.target.value.replace(/\D/g, '') }))} />
+              </label>
+              <button className="btn btn-primary" onClick={enableTwofa} disabled={twofa.code.length < 6}>Включить и получить коды</button>
+            </>
+          ) : null}
+
+          {twofa.step !== 'codes' && twofa.enabled ? (
+            <>
+              <p className="small dim">Вторая защита включена: при каждом входе нужен код из приложения, код восстановления или экстренный код владельца (переменная OWNER_SETUP_SECRET в настройках сервера).</p>
+              <label className="field"><span>Пароль аккаунта</span>
+                <input type="password" value={twofa.password} autoComplete="current-password" onChange={(e) => setTwofa((t) => ({ ...t, password: e.target.value }))} />
+              </label>
+              <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                <button className="btn btn-primary btn-sm" onClick={regenerateRecovery} disabled={!twofa.password}>Новые коды восстановления</button>
+                <button className="btn btn-ghost btn-sm danger" onClick={disableTwofa} disabled={!twofa.password}>Отключить защиту</button>
+              </div>
+            </>
+          ) : null}
         </div>
       </Modal>
 
