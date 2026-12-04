@@ -411,6 +411,24 @@ img { max-width: 100%; display: block; }
 .muted { color: var(--muted); }
 .dim { color: var(--dim); }
 .small { font-size: 12px; }
+
+.secret-box {
+  display: block;
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(139, 92, 246, 0.42);
+  background: rgba(139, 92, 246, 0.14);
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: all;
+}
 .center { text-align: center; }
 .mt-0 { margin-top: 0; }
 .mt-8 { margin-top: 8px; }

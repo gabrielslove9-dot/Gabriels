@@ -16,6 +16,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'vexo-test-'));
 process.env.DB_PATH = path.join(TMP, 'test.sqlite');
 process.env.UPLOAD_DIR = path.join(TMP, 'uploads');
 process.env.OWNER_EMAIL = 'owner@vexo.test';
+process.env.OWNER_SETUP_SECRET = 'Owner-Emergency-Code-2026';
 process.env.SESSION_SECRET = 'test-session-secret';
 process.env.SMTP_HOST = '';
 process.env.NODE_ENV = 'test';
@@ -29,6 +30,38 @@ let passed = 0;
 function ok(label) {
   passed += 1;
   console.log(`  ✓ ${label}`);
+}
+
+/* --- TOTP для проверки второй защиты владельца (RFC 6238, SHA-1, 30 с) --- */
+const crypto = require('crypto');
+
+function base32Decode(input) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = 0;
+  let value = 0;
+  const out = [];
+  for (const char of String(input).toUpperCase().replace(/=+$/, '')) {
+    const idx = alphabet.indexOf(char);
+    if (idx < 0) continue;
+    value = (value << 5) | idx;
+    bits += 5;
+    if (bits >= 8) { out.push((value >>> (bits - 8)) & 0xff); bits -= 8; }
+  }
+  return Buffer.from(out);
+}
+
+function totp(secret, at = Date.now()) {
+  const counter = Math.floor(at / 30000);
+  const buf = Buffer.alloc(8);
+  buf.writeUInt32BE(Math.floor(counter / 2 ** 32), 0);
+  buf.writeUInt32BE(counter % 2 ** 32, 4);
+  const digest = crypto.createHmac('sha1', base32Decode(secret)).update(buf).digest();
+  const offset = digest[digest.length - 1] & 0x0f;
+  const code = ((digest[offset] & 0x7f) << 24)
+    | ((digest[offset + 1] & 0xff) << 16)
+    | ((digest[offset + 2] & 0xff) << 8)
+    | (digest[offset + 3] & 0xff);
+  return String(code % 1000000).padStart(6, '0');
 }
 
 function makeClient() {
@@ -205,6 +238,70 @@ async function main() {
     assert.strictEqual(owner2fa.status, 200, `2FA владельца: ${owner2fa.text}`);
     assert.ok(owner2fa.json.secret || owner2fa.json.otpauth_url, 'нет секрета 2FA');
     ok('двухфакторная защита владельца доступна');
+
+    const totpSecret = owner2fa.json.secret;
+    const enable2fa = await owner.req('POST', '/api/auth/2fa/enable', { body: { code: totp(totpSecret) } });
+    assert.strictEqual(enable2fa.status, 200, `включение 2FA: ${enable2fa.text}`);
+    const recoveryCodes = enable2fa.json.recovery_codes || [];
+    assert.strictEqual(recoveryCodes.length, 8, `кодов восстановления: ${recoveryCodes.length}`);
+    ok('вторая защита включается и выдаёт 8 одноразовых кодов восстановления');
+
+    const totpLogin = makeClient();
+    const firstFactor = await totpLogin.req('POST', '/api/auth/login', {
+      body: { email: 'owner@vexo.test', password: 'OwnerPass123' },
+    });
+    assert.strictEqual(firstFactor.status, 200, `первый шаг входа: ${firstFactor.text}`);
+    assert.strictEqual(firstFactor.json.twoFactorRequired, true, 'вход без второго фактора');
+    assert.strictEqual(totpLogin.cookies.size, 0, 'сессия выдана без второго фактора');
+    const wrongCode = await totpLogin.req('POST', '/api/auth/2fa', { body: { code: '000000' } });
+    assert.strictEqual(wrongCode.status, 401, 'неверный код принят');
+    const rightCode = await totpLogin.req('POST', '/api/auth/2fa', { body: { code: totp(totpSecret) } });
+    assert.strictEqual(rightCode.status, 200, `вход по TOTP: ${rightCode.text}`);
+    assert.strictEqual(rightCode.json.user.is_owner, true, 'после 2FA нет прав владельца');
+    assert.ok(rightCode.json.user.settings_access && rightCode.json.user.panel_access, 'после 2FA нет доступа к панели');
+    ok('вход владельца требует второй фактор, TOTP принимается');
+
+    const recoveryLogin = makeClient();
+    await recoveryLogin.req('POST', '/api/auth/login', {
+      body: { email: 'owner@vexo.test', password: 'OwnerPass123' },
+    });
+    const byRecovery = await recoveryLogin.req('POST', '/api/auth/2fa', { body: { code: recoveryCodes[0] } });
+    assert.strictEqual(byRecovery.status, 200, `вход по коду восстановления: ${byRecovery.text}`);
+    ok('код восстановления подходит вместо приложения');
+
+    const reuseLogin = makeClient();
+    await reuseLogin.req('POST', '/api/auth/login', {
+      body: { email: 'owner@vexo.test', password: 'OwnerPass123' },
+    });
+    const reused = await reuseLogin.req('POST', '/api/auth/2fa', { body: { code: recoveryCodes[0] } });
+    assert.strictEqual(reused.status, 401, 'использованный код восстановления принят повторно');
+    ok('код восстановления одноразовый');
+
+    const emergencyLogin = makeClient();
+    await emergencyLogin.req('POST', '/api/auth/login', {
+      body: { email: 'owner@vexo.test', password: 'OwnerPass123' },
+    });
+    const byEmergency = await emergencyLogin.req('POST', '/api/auth/2fa', {
+      body: { code: process.env.OWNER_SETUP_SECRET },
+    });
+    assert.strictEqual(byEmergency.status, 200, `экстренный код владельца: ${byEmergency.text}`);
+    ok('экстренный код владельца подходит без приложения');
+
+    const notOwnerEmergency = makeClient();
+    await notOwnerEmergency.req('POST', '/api/auth/login', {
+      body: { email: 'tester@vexo.test', password: 'TesterPass123' },
+    });
+    const foreignEmergency = await notOwnerEmergency.req('POST', '/api/auth/2fa', {
+      body: { code: process.env.OWNER_SETUP_SECRET },
+    });
+    assert.ok(foreignEmergency.status >= 400, 'экстренный код сработал для обычного пользователя');
+    ok('экстренный код не даёт доступ обычному пользователю');
+
+    const regen = await owner.req('POST', '/api/auth/2fa/recovery-codes', { body: { password: 'OwnerPass123' } });
+    assert.strictEqual(regen.status, 200, `перевыпуск кодов: ${regen.text}`);
+    assert.strictEqual((regen.json.recovery_codes || []).length, 8, 'перевыпуск не выдал новые коды');
+    assert.notStrictEqual(regen.json.recovery_codes[0], recoveryCodes[1], 'коды не обновились');
+    ok('владелец перевыпускает коды восстановления по паролю');
 
     /* ------------------------------- контент ------------------------------ */
     const post = await user.req('POST', '/api/posts', {
