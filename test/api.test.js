@@ -252,7 +252,8 @@ async function main() {
     });
     assert.strictEqual(firstFactor.status, 200, `первый шаг входа: ${firstFactor.text}`);
     assert.strictEqual(firstFactor.json.twoFactorRequired, true, 'вход без второго фактора');
-    assert.strictEqual(totpLogin.cookies.size, 0, 'сессия выдана без второго фактора');
+    const pendingAccess = await totpLogin.req('GET', '/api/users/me');
+    assert.ok(pendingAccess.status >= 400, 'незавершённый вход уже даёт доступ к аккаунту');
     const wrongCode = await totpLogin.req('POST', '/api/auth/2fa', { body: { code: '000000' } });
     assert.strictEqual(wrongCode.status, 401, 'неверный код принят');
     const rightCode = await totpLogin.req('POST', '/api/auth/2fa', { body: { code: totp(totpSecret) } });
