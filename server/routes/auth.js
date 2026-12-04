@@ -190,21 +190,30 @@ router.post('/2fa', auth.rateLimit({ windowMs: 5 * 60 * 1000, max: 12, keyPrefix
   const code = String(req.body.code || '').replace(/\s/g, '');
   const user = db.get('SELECT * FROM users WHERE id = ?', [req.user.id]);
   let ok = auth.verifyTotp(user.totp_secret, code);
+  let method = ok ? 'totp' : null;
   if (!ok) {
     const codes = perms.safeJson(user.recovery_codes, []);
     const hashed = auth.sha256(code.toUpperCase());
     if (codes.includes(hashed)) {
       ok = true;
+      method = 'recovery_code';
       db.run('UPDATE users SET recovery_codes = ? WHERE id = ?',
         [JSON.stringify(codes.filter((item) => item !== hashed)), user.id]);
     }
+  }
+  // Экстренный код владельца — значение OWNER_SETUP_SECRET из защищённой конфигурации сервера.
+  // Нужен, если приложение-аутентификатор и коды восстановления недоступны.
+  if (!ok && config.OWNER_SETUP_SECRET && perms.isOwner(user.id)) {
+    const provided = auth.sha256(code);
+    const expected = auth.sha256(String(config.OWNER_SETUP_SECRET).replace(/\s/g, ''));
+    if (provided === expected) { ok = true; method = 'owner_emergency_code'; }
   }
   if (!ok) return res.status(401).json({ error: 'Неверный код подтверждения.' });
   db.run('UPDATE sessions SET twofa = 1, expires_at = ? WHERE id = ?',
     [Date.now() + config.SESSION_TTL_MS, auth.sha256(auth.sessionToken(req))]);
   db.run('UPDATE users SET last_login_at = ? WHERE id = ?', [Date.now(), user.id]);
   game.dailyLogin(user.id);
-  perms.logAudit(user.id, 'auth.2fa_success', 'user', user.id, {}, req.ip);
+  perms.logAudit(user.id, 'auth.2fa_success', 'user', user.id, { method }, req.ip);
   return res.json({ ok: true, ...sessionPayload(db.get('SELECT * FROM users WHERE id = ?', [user.id])) });
 });
 
@@ -282,7 +291,14 @@ router.post('/2fa/setup', (req, res) => {
   const secret = auth.generateTotpSecret();
   db.run('UPDATE users SET totp_secret = ? WHERE id = ?', [secret, req.user.id]);
   perms.logAudit(req.user.id, 'owner.2fa_setup_started', 'user', req.user.id, {}, req.ip);
-  return res.json({ ok: true, secret, uri: auth.totpUri(secret, req.user.email) });
+  const uri = auth.totpUri(secret, req.user.email);
+  return res.json({
+    ok: true,
+    secret,
+    secret_formatted: secret.replace(/(.{4})/g, '$1 ').trim(),
+    uri,
+    otpauth: uri,
+  });
 });
 
 router.post('/2fa/enable', (req, res) => {
@@ -297,6 +313,22 @@ router.post('/2fa/enable', (req, res) => {
   const hashed = codes.map((code) => auth.sha256(code));
   db.run('UPDATE users SET totp_enabled = 1, recovery_codes = ? WHERE id = ?', [JSON.stringify(hashed), user.id]);
   perms.logAudit(user.id, 'owner.2fa_enabled', 'user', user.id, {}, req.ip);
+  return res.json({ ok: true, recovery_codes: codes });
+});
+
+/** Новые одноразовые коды восстановления — только владельцу и только с паролем. */
+router.post('/2fa/recovery-codes', (req, res) => {
+  if (!req.user) return res.status(401).json({ error: 'Требуется вход.' });
+  if (!perms.isOwner(req.user.id)) return res.status(403).json({ error: 'Недостаточно прав.' });
+  const user = db.get('SELECT * FROM users WHERE id = ?', [req.user.id]);
+  if (!Number(user.totp_enabled)) return res.status(400).json({ error: 'Сначала включите двухфакторную защиту.' });
+  if (!auth.verifyPassword(req.body.password, user.password_hash)) {
+    return res.status(401).json({ error: 'Неверный пароль.' });
+  }
+  const codes = auth.generateRecoveryCodes();
+  db.run('UPDATE users SET recovery_codes = ? WHERE id = ?',
+    [JSON.stringify(codes.map((item) => auth.sha256(item))), user.id]);
+  perms.logAudit(user.id, 'owner.2fa_recovery_regenerated', 'user', user.id, { count: codes.length }, req.ip);
   return res.json({ ok: true, recovery_codes: codes });
 });
 

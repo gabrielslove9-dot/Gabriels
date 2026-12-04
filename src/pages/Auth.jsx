@@ -200,10 +200,11 @@ export default function Auth() {
                 <h2 className="auth-title">Двухфакторная защита</h2>
                 <p className="small dim">{info}</p>
                 <label className="field">
-                  <span>Код из приложения-аутентификатора</span>
-                  <input value={form.code} onChange={set('code')} inputMode="numeric" placeholder="000000" />
+                  <span>Код из приложения или экстренный код владельца</span>
+                  <input value={form.code} onChange={set('code')} maxLength={64} placeholder="000000" autoComplete="one-time-code" />
+                  <small className="dim">6 цифр из приложения-аутентификатора. Если приложение недоступно — введите код восстановления или экстренный код владельца.</small>
                 </label>
-                <button className="btn btn-primary" onClick={twofa} disabled={busy}>Подтвердить вход</button>
+                <button className="btn btn-primary" onClick={twofa} disabled={busy || !form.code}>Подтвердить вход</button>
               </div>
             ) : null}
 
