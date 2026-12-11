@@ -56,6 +56,7 @@ async function createApp() {
   app.use('/api/rules', require('./routes/rules').router);
   app.use('/api/streams', require('./routes/streams').router);
   app.use('/api/pm-admin', require('./routes/pmadmin').router);
+  app.use('/api/me', require('./routes/me'));
 
   app.get('/api/health', (req, res) => {
     res.json({
