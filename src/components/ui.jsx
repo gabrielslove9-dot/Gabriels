@@ -51,6 +51,8 @@ const PATHS = {
   file: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zm0 0v6h6',
   database: 'M12 8c5 0 9-1.3 9-3s-4-3-9-3-9 1.3-9 3 4 3 9 3Zm9-3v14c0 1.7-4 3-9 3s-9-1.3-9-3V5m18 7c0 1.7-4 3-9 3s-9-1.3-9-3',
   key: 'M15 7a4 4 0 1 1-3.5 6L9 15.5V18H6.5v2.5H3V17l8-8a4 4 0 0 1 4-2Z',
+  broadcast: 'M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM8.5 8.5a5 5 0 0 0 0 7m7-7a5 5 0 0 1 0 7M5.5 5.5a9 9 0 0 0 0 13m13-13a9 9 0 0 1 0 13',
+  flag: 'M5 21V4m0 1h9l-1.5 4L14 13H5',
 };
 
 export function Icon({ name, size = 20, filled = false, strokeWidth = 1.9, ...rest }) {
