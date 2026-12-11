@@ -444,6 +444,203 @@ const ACHIEVEMENTS = [
   ['thousand-points', 'Тысячник', 'Наберите 1000 очков активности', '💎', 'points', 1000, 100],
 ];
 
+/* Новые сущности обновления: правила, стримы, разрешения, модерация, аудит. */
+const EXTRA_SCHEMA = `
+CREATE TABLE IF NOT EXISTS rules (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  section TEXT NOT NULL DEFAULT 'general',
+  title TEXT NOT NULL,
+  body TEXT NOT NULL DEFAULT '',
+  position INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'published',
+  version INTEGER NOT NULL DEFAULT 1,
+  updated_by INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS rule_versions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  rule_id INTEGER NOT NULL,
+  version INTEGER NOT NULL,
+  section TEXT,
+  title TEXT,
+  body TEXT,
+  position INTEGER,
+  status TEXT,
+  saved_by INTEGER,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS rule_sections (
+  key TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  position INTEGER NOT NULL DEFAULT 0,
+  closed INTEGER NOT NULL DEFAULT 0,
+  notice TEXT NOT NULL DEFAULT '',
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS stream_applications (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  channel_id INTEGER,
+  title TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  category TEXT NOT NULL DEFAULT 'other',
+  subcategory TEXT NOT NULL DEFAULT '',
+  cover_url TEXT,
+  extra_photo_url TEXT,
+  language TEXT NOT NULL DEFAULT 'ru',
+  age_rating TEXT NOT NULL DEFAULT '12+',
+  tags TEXT NOT NULL DEFAULT '[]',
+  scheduled_at INTEGER,
+  timezone TEXT NOT NULL DEFAULT 'UTC',
+  planned_duration INTEGER NOT NULL DEFAULT 60,
+  is_scheduled INTEGER NOT NULL DEFAULT 1,
+  settings TEXT NOT NULL DEFAULT '{}',
+  goal TEXT NOT NULL DEFAULT '',
+  script TEXT NOT NULL DEFAULT '',
+  admin_comment TEXT NOT NULL DEFAULT '',
+  internal_note TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'draft',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  decided_by INTEGER,
+  decided_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS stream_permissions (
+  id TEXT PRIMARY KEY,
+  application_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  approved_by INTEGER,
+  approved_at INTEGER NOT NULL,
+  expires_at INTEGER,
+  status TEXT NOT NULL DEFAULT 'pending',
+  used_at INTEGER,
+  stream_id INTEGER,
+  revoked_by INTEGER,
+  revoked_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS streams (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  application_id INTEGER,
+  permission_id TEXT,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  category TEXT NOT NULL DEFAULT 'other',
+  cover_url TEXT,
+  status TEXT NOT NULL DEFAULT 'live',
+  started_at INTEGER NOT NULL,
+  ended_at INTEGER,
+  peak_viewers INTEGER NOT NULL DEFAULT 0,
+  total_views INTEGER NOT NULL DEFAULT 0,
+  chat_messages INTEGER NOT NULL DEFAULT 0,
+  end_reason TEXT,
+  ended_by INTEGER,
+  chat_restricted INTEGER NOT NULL DEFAULT 0,
+  record_requested INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS stream_viewers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  stream_id INTEGER NOT NULL,
+  user_id INTEGER,
+  session_key TEXT NOT NULL,
+  joined_at INTEGER NOT NULL,
+  last_seen INTEGER NOT NULL,
+  left_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS stream_chat (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  stream_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  body TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'published',
+  deleted_by INTEGER,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS stream_moderators (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  stream_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  assigned_by INTEGER,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS stream_signals (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  stream_id INTEGER NOT NULL,
+  from_user INTEGER,
+  to_user INTEGER,
+  type TEXT NOT NULL,
+  payload TEXT NOT NULL DEFAULT '{}',
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS private_message_access_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  admin_id INTEGER NOT NULL,
+  report_id INTEGER,
+  conversation_id INTEGER,
+  action TEXT NOT NULL,
+  reason TEXT NOT NULL DEFAULT '',
+  meta TEXT NOT NULL DEFAULT '{}',
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS moderation_actions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  actor_id INTEGER,
+  target_type TEXT NOT NULL,
+  target_id INTEGER NOT NULL,
+  action TEXT NOT NULL,
+  reason TEXT NOT NULL DEFAULT '',
+  expires_at INTEGER,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS view_history (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  target_type TEXT NOT NULL,
+  target_id INTEGER NOT NULL,
+  title TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS admin_notifications (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  type TEXT NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL DEFAULT '',
+  target_type TEXT,
+  target_id INTEGER,
+  is_read INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS stream_reminders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  application_id INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+`;
+
+const DEFAULT_RULES = [
+  ['general', 'Общие правила VEXO', 'VEXO — открытая платформа. Уважайте других людей, соблюдайте законы и не используйте сервис для причинения вреда. Регистрируясь, вы принимаете эти правила.'],
+  ['communication', 'Правила общения', 'Общайтесь уважительно. Запрещены оскорбления, унижения, дискриминация по любому признаку и намеренное разжигание конфликтов.'],
+  ['video', 'Правила публикации видео', 'Загружайте только собственные или законно используемые материалы. Указывайте реальные названия и обложки без вводящего в заблуждение содержания.'],
+  ['comments', 'Правила комментариев', 'Комментарии должны относиться к содержанию публикации. Спам, реклама сторонних сервисов и травля в комментариях запрещены.'],
+  ['messages', 'Правила личных сообщений', 'Личные сообщения видны только участникам диалога. Запрещены угрозы, мошенничество, массовые рассылки и отправка нежелательных файлов.'],
+  ['streams', 'Правила стримов', 'Трансляция начинается только после одобрения заявки владельцем. Одно разрешение — один эфир. Запрещены трансляции без согласия участников и нарушение авторских прав.'],
+  ['safety', 'Правила безопасности', 'Не публикуйте чужие персональные данные, адреса, документы и номера. Сообщайте о подозрительных аккаунтах через раздел жалоб.'],
+  ['copyright', 'Авторские права', 'Используйте только свои материалы или контент с разрешения правообладателя. Нарушения рассматриваются по жалобе правообладателя.'],
+  ['fraud', 'Запрет мошенничества и спама', 'Запрещены фишинг, финансовые схемы, продажа аккаунтов, накрутка подписчиков и автоматические массовые действия.'],
+  ['abuse', 'Запрет угроз и травли', 'Угрозы физической расправой, преследование и скоординированная травля приводят к блокировке аккаунта и передаче данных правоохранительным органам при необходимости.'],
+  ['privacy', 'Защита личных данных', 'Платформа не предоставляет произвольный доступ к перепискам. Просмотр контекста возможен только в рамках обоснованной жалобы и фиксируется в журнале доступа.'],
+  ['responsibility', 'Ответственность за нарушения', 'Меры: предупреждение, ограничение функций, скрытие контента, временная или постоянная блокировка. Тяжесть нарушения определяет модерация.'],
+  ['appeals', 'Порядок подачи жалоб', 'Жалоба подаётся из профиля, публикации, сообщения или трансляции. Укажите причину и при необходимости приложите ссылку. Решение можно оспорить через поддержку.'],
+];
+
+const DEFAULT_STREAM_CATEGORIES = [
+  ['gaming', 'Игры'], ['music', 'Музыка'], ['talk', 'Общение'], ['tech', 'Технологии'],
+  ['news', 'Новости'], ['sport', 'Спорт'], ['creative', 'Творчество'], ['education', 'Обучение'],
+  ['other', 'Другое'],
+];
+
 const DEFAULT_SETTINGS = {
   ads_enabled: true,
   ads_default_frequency: 2,
@@ -483,6 +680,7 @@ function saveNow() {
 function run(sql, params = []) {
   db.run(sql, params);
   markDirty();
+  return db.getRowsModified();
 }
 
 function all(sql, params = []) {
@@ -574,7 +772,9 @@ async function initDb() {
   db = data ? new SQL.Database(data) : new SQL.Database();
   db.run('PRAGMA foreign_keys = ON');
   db.run(SCHEMA);
+  db.run(EXTRA_SCHEMA);
   seed();
+  seedExtras();
   markDirty();
   saveNow();
   return db;
@@ -595,6 +795,33 @@ function restoreFrom(file) {
   db = next;
   dirty = true;
   saveNow();
+}
+
+function seedExtras() {
+  const now = Date.now();
+  if (!get('SELECT id FROM rules LIMIT 1')) {
+    DEFAULT_RULES.forEach(([section, title, body], index) => {
+      run('INSERT INTO rules (section, title, body, position, status, version, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)',
+        [section, title, body, index, 'published', now, now]);
+    });
+  }
+  const sectionNames = {
+    general: 'Общие положения', communication: 'Общение', video: 'Видео', comments: 'Комментарии',
+    messages: 'Личные сообщения', streams: 'Трансляции', safety: 'Безопасность', copyright: 'Авторские права',
+    fraud: 'Мошенничество и спам', abuse: 'Угрозы и травля', privacy: 'Личные данные',
+    responsibility: 'Ответственность', appeals: 'Жалобы',
+  };
+  Object.entries(sectionNames).forEach(([key, name], index) => {
+    if (!get('SELECT key FROM rule_sections WHERE key = ?', [key])) {
+      run('INSERT INTO rule_sections (key, name, position, closed, notice, updated_at) VALUES (?, ?, ?, 0, \'\', ?)', [key, name, index, now]);
+    }
+  });
+  if (!setting('stream_categories')) setSetting('stream_categories', DEFAULT_STREAM_CATEGORIES.map(([key, label]) => ({ key, label })));
+  if (setting('streams_enabled') === null) setSetting('streams_enabled', true);
+  if (setting('streams_chat_default') === null) setSetting('streams_chat_default', true);
+  if (setting('streams_recordings') === null) setSetting('streams_recordings', false);
+  if (setting('streams_require_agreement') === null) setSetting('streams_require_agreement', true);
+  if (setting('rules_closed') === null) setSetting('rules_closed', false);
 }
 
 module.exports = {
