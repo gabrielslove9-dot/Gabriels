@@ -175,7 +175,8 @@ async function main() {
     assert.strictEqual(active.status, 200);
     const activeRow = active.json.items.find((item) => Number(item.id) === Number(streamId));
     assert.ok(activeRow, 'активный эфир не виден OWNER');
-    assert.ok(Number(activeRow.viewers) >= 1, 'зритель не отражён в панели');
+    assert.ok(Number(activeRow.viewers_now) >= 1, 'зритель не отражён в панели');
+    assert.strictEqual(activeRow.viewers, 1, 'счётчик зрителей в карточке эфира неверен');
     ok('второй аккаунт подключается как зритель и виден OWNER');
 
     const chatPost = await viewer.req('POST', `/api/streams/${streamId}/chat`, { body: { body: 'Привет из теста' } });
