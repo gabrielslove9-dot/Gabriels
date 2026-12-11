@@ -316,7 +316,7 @@ router.get('/streams/active', (req, res) => {
       ...S.streamPayload(stream),
       viewers_now: S.viewerCount(stream.id),
       connection: 'p2p',
-      viewers: S.viewerList(stream.id),
+      viewers_list: S.viewerList(stream.id),
     })),
   });
 });
