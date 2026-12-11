@@ -21,6 +21,11 @@ const MEDIA_NAV = [
 
 const SOCIAL_NAV = [
   { to: '/chats', label: 'Чаты', icon: 'chat' },
+  { to: '/streams', label: 'Трансляции', icon: 'broadcast' },
+  { to: '/my-streams', label: 'Мои трансляции', icon: 'video' },
+  { to: '/reports', label: 'Жалобы', icon: 'flag' },
+  { to: '/history', label: 'История просмотров', icon: 'clock' },
+  { to: '/rules', label: 'Правила', icon: 'file' },
   { to: '/rewards', label: 'Очки и награды', icon: 'trophy' },
   { to: '/search', label: 'Поиск', icon: 'search' },
   { to: '/studio', label: 'Студия', icon: 'upload' },
@@ -174,6 +179,7 @@ export default function Layout() {
             <>
               <div className="nav-section">Владелец</div>
               <NavItem item={{ to: '/settings', label: 'Настройки', icon: 'crown' }} ownerStyle />
+              <NavItem item={{ to: '/owner-center', label: 'OWNER CENTER', icon: 'shield' }} ownerStyle />
             </>
           ) : null}
 

@@ -17,6 +17,15 @@ import Rewards from './pages/Rewards';
 import Ads from './pages/Ads';
 import Settings from './pages/Settings';
 import OwnerPanel from './pages/OwnerPanel';
+import OwnerCenter from './pages/OwnerCenter';
+import Rules from './pages/Rules';
+import Streams from './pages/Streams';
+import StreamApply from './pages/StreamApply';
+import StreamWatch from './pages/StreamWatch';
+import StreamStudio from './pages/StreamStudio';
+import MyStreams from './pages/MyStreams';
+import Reports from './pages/Reports';
+import History from './pages/History';
 
 export default function App() {
   return (
@@ -41,6 +50,15 @@ export default function App() {
             <Route path="/ads" element={<Ads />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="/owner" element={<OwnerPanel />} />
+            <Route path="/owner-center" element={<OwnerCenter />} />
+            <Route path="/rules" element={<Rules />} />
+            <Route path="/streams" element={<Streams />} />
+            <Route path="/streams/apply" element={<StreamApply />} />
+            <Route path="/streams/:id" element={<StreamWatch />} />
+            <Route path="/streams/:id/studio" element={<StreamStudio />} />
+            <Route path="/my-streams" element={<MyStreams />} />
+            <Route path="/reports" element={<Reports />} />
+            <Route path="/history" element={<History />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
