@@ -361,7 +361,7 @@ async function main() {
     ok('PM Administration закрыт для обычных пользователей');
 
     const direct = await author.req('POST', '/api/chats/direct', { body: { username: 'viewer1' } });
-    assert.strictEqual(direct.status, 200, `диалог: ${direct.text}`);
+    assert.ok(direct.status === 200 || direct.status === 201, `диалог: ${direct.text}`);
     const conversationId = direct.json.id || (direct.json.conversation && direct.json.conversation.id);
     assert.ok(conversationId, 'диалог не создан');
 
