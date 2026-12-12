@@ -48,7 +48,7 @@ function useNotifCount() {
 }
 
 export default function Layout() {
-  const { user, logout, canSettings, isOwner, toast } = useApp();
+  const { user, logout, canSettings, canNetwork, isOwner, toast } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
   const [query, setQuery] = useState('');
@@ -148,7 +148,7 @@ export default function Layout() {
                   <Link to={`/u/${user.username}`} className="nav-item" style={{ padding: '8px 10px' }}><Icon name="user" size={17} />Мой профиль</Link>
                   <Link to="/studio" className="nav-item" style={{ padding: '8px 10px' }}><Icon name="upload" size={17} />Студия</Link>
                   <Link to="/rewards" className="nav-item" style={{ padding: '8px 10px' }}><Icon name="trophy" size={17} />Награды</Link>
-                  {canSettings ? (
+                  {canSettings || canNetwork ? (
                     <Link to="/settings" className="nav-item owner-only" style={{ padding: '8px 10px' }}>
                       <Icon name="crown" size={17} />Настройки {isOwner ? 'OWNER' : ''}
                     </Link>
@@ -177,7 +177,7 @@ export default function Layout() {
           <div className="nav-section">Общение</div>
           {SOCIAL_NAV.map((item) => <NavItem key={item.to} item={item} />)}
 
-          {canSettings ? (
+          {canSettings || canNetwork ? (
             <>
               <div className="nav-section">Владелец</div>
               <NavItem item={{ to: '/settings', label: 'Настройки', icon: 'crown' }} ownerStyle />
@@ -225,7 +225,7 @@ export default function Layout() {
         <NavLink to="/stream" className={({ isActive: a }) => (a ? 'active' : '')}>
           <Icon name="broadcast" size={21} /><span>Стрим</span>
         </NavLink>
-        {canSettings ? (
+        {canSettings || canNetwork ? (
           <NavLink to="/settings" className={({ isActive: a }) => (a ? 'active owner-only' : 'owner-only')}>
             <Icon name="crown" size={21} /><span>Настройки</span>
           </NavLink>
