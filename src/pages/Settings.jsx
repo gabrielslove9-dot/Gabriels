@@ -35,9 +35,12 @@ export default function Settings() {
 
   if (denied && !canSettings) {
     return (
-      <Empty icon="shield" title="Доступ закрыт" text="Раздел «Настройки» доступен только владельцу платформы или пользователю с отдельным разрешением. Проверка выполняется на сервере.">
-        <Link to="/" className="btn btn-ghost btn-sm">На главную</Link>
-      </Empty>
+      <div className="stack">
+        <Empty icon="shield" title="Доступ закрыт" text="Раздел «Настройки» доступен только владельцу платформы или пользователю с отдельным разрешением. Проверка выполняется на сервере.">
+          <Link to="/" className="btn btn-ghost btn-sm">На главную</Link>
+        </Empty>
+        <NetworkCode />
+      </div>
     );
   }
 
