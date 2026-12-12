@@ -97,3 +97,32 @@ test('файл без видео отклоняется с понятной ош
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('видео с телефона без типа загружается по имени файла', async () => {
+  const { Readable } = require('node:stream');
+  const { saveStream } = require('../server/lib/upload');
+  const req = Readable.from([Buffer.from('fake-mp4-bytes-for-test')]);
+  req.headers = {
+    'content-type': 'application/octet-stream',
+    'x-file-name': encodeURIComponent('clip from phone.mp4'),
+  };
+  const saved = await saveStream(req, { folder: 'video', kinds: ['video/'] });
+  try {
+    assert.equal(saved.mime, 'video/mp4');
+    assert.ok(saved.url.endsWith('.mp4'), saved.url);
+    assert.ok(fs.existsSync(saved.path));
+  } finally {
+    fs.rmSync(saved.path, { force: true });
+  }
+});
+
+test('файл без типа и без имени файла по-прежнему отклоняется', async () => {
+  const { Readable } = require('node:stream');
+  const { saveStream } = require('../server/lib/upload');
+  const req = Readable.from([Buffer.from('x')]);
+  req.headers = { 'content-type': 'application/octet-stream' };
+  await assert.rejects(
+    () => saveStream(req, { folder: 'video', kinds: ['video/'] }),
+    (err) => err && err.status === 415,
+  );
+});
