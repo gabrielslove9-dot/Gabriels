@@ -22,7 +22,11 @@ module.exports = {
   SMTP_PASS: process.env.SMTP_PASS || '',
   UPLOAD_DIR: process.env.UPLOAD_DIR || 'uploads',
   DATA_DIR: process.env.DATA_DIR || 'data',
-  MAX_VIDEO_BYTES: Number(process.env.MAX_VIDEO_BYTES || 512 * 1024 * 1024),
+  // Видео и шортсы: до 1,35 ГБ (1.35 * 1024^3 байт).
+  MAX_VIDEO_BYTES: Number(process.env.MAX_VIDEO_BYTES || Math.round(1.35 * 1024 * 1024 * 1024)),
+  MAX_AUDIO_BYTES: Number(process.env.MAX_AUDIO_BYTES || 64 * 1024 * 1024),
+  // Максимальная длительность одного рендера монтажа (секунды).
+  MAX_RENDER_SECONDS: Number(process.env.MAX_RENDER_SECONDS || 900),
   MAX_IMAGE_BYTES: Number(process.env.MAX_IMAGE_BYTES || 12 * 1024 * 1024),
   MAX_FILE_BYTES: Number(process.env.MAX_FILE_BYTES || 64 * 1024 * 1024),
   PUBLIC_URL: process.env.PUBLIC_URL || '',
