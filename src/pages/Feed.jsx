@@ -4,6 +4,7 @@ import { api } from '../api';
 import { useApp } from '../store';
 import { AdCard, PostCard, VideoCard } from '../components/Content';
 import { Empty, Icon, Spinner } from '../components/ui';
+import AnnouncementBanner from '../components/AnnouncementBanner';
 
 const TABS = [
   { id: 'home', label: 'Главная', icon: 'home' },
@@ -57,6 +58,8 @@ export default function Feed() {
         </div>
         {user ? <Link to="/studio" className="btn btn-primary btn-sm"><Icon name="plus" size={15} /> Создать</Link> : <Link to="/auth" className="btn btn-primary btn-sm">Войти</Link>}
       </div>
+
+      <AnnouncementBanner />
 
       <div className="tabs tabs-scroll">
         {TABS.map((t) => (
