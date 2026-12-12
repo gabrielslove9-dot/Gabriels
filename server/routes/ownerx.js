@@ -368,6 +368,59 @@ router.post('/streams/:id/action', (req, res) => {
   res.json({ ok: true, stream: S.streamPayload(db.get('SELECT * FROM streams WHERE id = ?', [stream.id])) });
 });
 
+router.post('/streams/:id/control', (req, res) => {
+  const stream = db.get('SELECT * FROM streams WHERE id = ?', [req.params.id]);
+  if (!stream) return res.status(404).json({ error: 'Трансляция не найдена.' });
+  if (stream.status === 'ended') return res.status(409).json({ error: 'Трансляция уже завершена.' });
+  const patch = {};
+  if (req.body.camera !== undefined) {
+    db.run('UPDATE streams SET camera_enabled = ? WHERE id = ?', [req.body.camera ? 1 : 0, stream.id]);
+    patch.camera = Boolean(req.body.camera);
+  }
+  if (req.body.microphone !== undefined) {
+    db.run('UPDATE streams SET mic_enabled = ? WHERE id = ?', [req.body.microphone ? 1 : 0, stream.id]);
+    patch.microphone = Boolean(req.body.microphone);
+  }
+  if (patch.camera === undefined && patch.microphone === undefined) {
+    return res.status(400).json({ error: 'Нечего изменять: укажите camera или microphone.' });
+  }
+  S.broadcast(stream.id, 'stream_control', patch);
+  const notice = patch.camera === false ? 'Администрация отключила вашу камеру в эфире.'
+    : patch.camera === true ? 'Администрация включила камеру.'
+      : patch.microphone === false ? 'Администрация отключила ваш микрофон.'
+        : 'Администрация включила микрофон.';
+  game.notify(stream.user_id, {
+    type: 'stream_control', actorId: req.user.id, targetType: 'stream', targetId: stream.id, text: notice,
+  });
+  perms.logAudit(req.user.id, 'stream.control', 'stream', stream.id, patch, req.ip);
+  res.json({
+    ok: true,
+    control: patch,
+    stream: S.streamPayload(db.get('SELECT * FROM streams WHERE id = ?', [stream.id])),
+  });
+});
+
+router.post('/streams/:id/message', (req, res) => {
+  const stream = db.get('SELECT * FROM streams WHERE id = ?', [req.params.id]);
+  if (!stream) return res.status(404).json({ error: 'Трансляция не найдена.' });
+  if (stream.status === 'ended') return res.status(409).json({ error: 'Трансляция завершена.' });
+  const body = text(req.body.body, 500);
+  if (!body) return res.status(400).json({ error: 'Пустое сообщение.' });
+  const id = db.insert(
+    "INSERT INTO stream_chat (stream_id, user_id, body, status, created_at) VALUES (?, ?, ?, 'published', ?)",
+    [stream.id, req.user.id, body, now()],
+  );
+  db.run('UPDATE streams SET chat_messages = chat_messages + 1 WHERE id = ?', [stream.id]);
+  const message = db.get(
+    `SELECT c.id, c.body, c.created_at, c.user_id, u.username, u.avatar_url
+     FROM stream_chat c LEFT JOIN users u ON u.id = c.user_id WHERE c.id = ?`,
+    [id],
+  );
+  S.broadcast(stream.id, 'chat', { message: { ...message, admin: true } });
+  perms.logAudit(req.user.id, 'stream.chat_message', 'stream', stream.id, { body }, req.ip);
+  res.json({ ok: true, message });
+});
+
 router.post('/streams/settings', (req, res) => {
   if (req.body.enabled !== undefined) db.setSetting('streams_enabled', Boolean(req.body.enabled));
   if (req.body.require_agreement !== undefined) db.setSetting('streams_require_agreement', Boolean(req.body.require_agreement));
@@ -494,6 +547,22 @@ router.post('/moderation/:type/:id/action', (req, res) => {
     if (!user) return res.status(404).json({ error: 'Пользователь не найден.' });
     if (action === 'block') {
       db.run("UPDATE users SET status = 'banned', ban_reason = ? WHERE id = ?", [reason, user.id]);
+      const liveStreams = db.all("SELECT * FROM streams WHERE user_id = ? AND status IN ('live','paused')", [user.id]);
+      liveStreams.forEach((stream) => {
+        const peak = Math.max(Number(stream.peak_viewers || 0), S.viewerCount(stream.id));
+        db.run("UPDATE streams SET status = 'ended', ended_at = ?, peak_viewers = ?, end_reason = ?, ended_by = ? WHERE id = ?",
+          [now(), peak, 'Аккаунт заблокирован', req.user.id, stream.id]);
+        db.run('UPDATE stream_viewers SET left_at = ? WHERE stream_id = ? AND left_at IS NULL', [now(), stream.id]);
+        S.broadcast(stream.id, 'ended', { stream_id: stream.id, reason: 'Аккаунт заблокирован' });
+      });
+      db.run("UPDATE stream_permissions SET status = 'revoked', revoked_by = ?, revoked_at = ? WHERE user_id = ? AND status = 'pending'",
+        [req.user.id, now(), user.id]);
+      if (liveStreams.length) {
+        game.notify(user.id, {
+          type: 'stream_ended', actorId: req.user.id, targetType: 'user', targetId: user.id,
+          text: 'Эфир завершён из-за блокировки аккаунта.',
+        });
+      }
     } else if (action === 'unblock') {
       db.run("UPDATE users SET status = 'active', ban_reason = NULL WHERE id = ?", [user.id]);
     } else if (!['warn', 'limit'].includes(action)) {
