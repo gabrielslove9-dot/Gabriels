@@ -1,0 +1,118 @@
+/* VEXO — разноцветная тема и читаемость текста/кнопок */
+
+:root {
+  --grad: linear-gradient(120deg, #8b5cf6 0%, #4f7cf7 26%, #06b6d4 52%, #34d399 72%, #ec4899 100%);
+  --grad-soft: linear-gradient(120deg, rgba(139, 92, 246, 0.24), rgba(34, 211, 238, 0.18) 55%, rgba(236, 72, 153, 0.16));
+  --grad-cool: linear-gradient(120deg, #22d3ee, #3b82f6);
+  --grad-warm: linear-gradient(120deg, #fbbf24, #f472b6);
+  --grad-green: linear-gradient(120deg, #34d399, #22d3ee);
+  --grad-blue: linear-gradient(120deg, #3b82f6, #8b5cf6);
+  --line: rgba(150, 122, 255, 0.22);
+  --text: #f6f3ff;
+  --muted: #b3aad2;
+}
+
+/* Мягкое многоцветное свечение фона вместо моно-фиолетового */
+body {
+  background:
+    radial-gradient(900px 620px at 4% -10%, rgba(139, 92, 246, 0.22), transparent 62%),
+    radial-gradient(780px 560px at 98% 0%, rgba(34, 211, 238, 0.16), transparent 60%),
+    radial-gradient(720px 520px at 78% 104%, rgba(236, 72, 153, 0.14), transparent 62%),
+    radial-gradient(620px 480px at 18% 96%, rgba(52, 211, 153, 0.12), transparent 62%),
+    var(--bg);
+  background-attachment: fixed;
+}
+
+/* Цветная полоска сверху карточек — лента перестаёт быть однотонной */
+.card { position: relative; }
+.card::before {
+  content: "";
+  position: absolute; left: 0; right: 0; top: 0; height: 2px;
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: linear-gradient(90deg, #8b5cf6, #3b82f6, #22d3ee, #34d399, #fbbf24, #ec4899);
+  opacity: 0.9; pointer-events: none;
+}
+
+/* Кнопки действий в постах и комментариях: никаких «белых» нативных кнопок */
+.act-btn, .link-btn, .cmt-btn, .reply-btn, .report-btn, .comment-btn, .repost-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #f4f0ff !important;
+  font: inherit; font-size: 12.5px; font-weight: 700; line-height: 1;
+  padding: 7px 12px; border-radius: 999px; cursor: pointer;
+  transition: background 0.16s, border-color 0.16s, color 0.16s, transform 0.16s;
+}
+.act-btn:hover, .link-btn:hover, .cmt-btn:hover, .reply-btn:hover,
+.report-btn:hover, .comment-btn:hover, .repost-btn:hover {
+  background: rgba(139, 92, 246, 0.32);
+  border-color: rgba(167, 139, 250, 0.62);
+  color: #fff !important;
+  transform: translateY(-1px);
+}
+.link-btn { background: transparent; color: #cfc4ff !important; }
+.act-btn.active {
+  background: linear-gradient(120deg, #8b5cf6, #ec4899);
+  border-color: transparent; color: #fff !important;
+}
+.act-btn svg, .link-btn svg, .cmt-btn svg, .reply-btn svg { color: inherit; }
+
+/* Ряд действий под комментарием всегда виден и не сливается с фоном */
+.comment-actions, .cmt-actions, .comment-foot, .cmt-foot {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px;
+}
+
+/* Комментарии: тёмная подложка и контрастный текст */
+.comment, .cmt, .comment-item {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px; padding: 10px 12px; color: var(--text);
+}
+.comment .comment-text, .cmt .cmt-text { color: #efeaff; }
+
+/* Кнопки-таблетки и вкладки — разноцветные */
+.btn-primary { background: var(--grad); color: #fff; }
+.btn-ghost { background: rgba(255, 255, 255, 0.07); border-color: rgba(255, 255, 255, 0.16); color: var(--text); }
+.chip.blue { background: rgba(59, 130, 246, 0.18); border-color: rgba(96, 165, 250, 0.4); color: #cfe3ff; }
+.chip.green { background: rgba(52, 211, 153, 0.16); border-color: rgba(52, 211, 153, 0.4); color: #c6ffe9; }
+.chip.pink { background: rgba(236, 72, 153, 0.16); border-color: rgba(236, 72, 153, 0.4); color: #ffd6ea; }
+
+/* Поля ввода: светлый текст на тёмной подложке */
+.input, .textarea, .select { color: var(--text); }
+.input::placeholder, .textarea::placeholder { color: rgba(214, 205, 240, 0.6); }
+
+/* Объявление владельца: видно всем посетителям заданное число секунд */
+.announce-bar {
+  position: fixed; left: 50%; top: 14px; transform: translateX(-50%);
+  z-index: 9000; width: min(760px, calc(100vw - 24px));
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 14px; border-radius: 16px;
+  background: linear-gradient(120deg, rgba(24, 16, 46, 0.97), rgba(16, 26, 52, 0.97));
+  border: 1px solid transparent;
+  background-clip: padding-box;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(139, 92, 246, 0.35);
+  animation: announce-in 0.28s ease-out;
+}
+.announce-bar::before {
+  content: ""; position: absolute; inset: -1px; border-radius: 17px; z-index: -1;
+  background: linear-gradient(120deg, #8b5cf6, #22d3ee, #34d399, #ec4899);
+  opacity: 0.75;
+}
+.announce-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; color: #f6f3ff; font-size: 14px; line-height: 1.4; }
+.announce-body b { font-size: 13px; letter-spacing: 0.2px; text-transform: uppercase; color: #c9bcff; }
+.announce-body span { white-space: pre-wrap; word-break: break-word; }
+.announce-timer {
+  flex: 0 0 auto; min-width: 34px; text-align: center; font-size: 13px; font-weight: 800;
+  color: #0a0718; padding: 5px 9px; border-radius: 999px;
+  background: linear-gradient(120deg, #22d3ee, #34d399);
+}
+.announce-close {
+  flex: 0 0 auto; width: 30px; height: 30px; border-radius: 50%; cursor: pointer;
+  background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #fff; font-size: 17px; line-height: 1; display: grid; place-items: center;
+}
+.announce-close:hover { background: rgba(255, 255, 255, 0.22); }
+@keyframes announce-in { from { opacity: 0; transform: translateX(-50%) translateY(-10px); } to { opacity: 1; transform: translateX(-50%) translateY(0); } }
+@media (max-width: 560px) {
+  .announce-bar { top: 8px; padding: 10px 11px; gap: 8px; font-size: 13px; }
+}
