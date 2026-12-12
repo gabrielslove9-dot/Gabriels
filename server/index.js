@@ -61,6 +61,7 @@ async function createApp() {
   app.use('/api/pm-admin', require('./routes/pmadmin').router);
   app.use('/api/me', require('./routes/me'));
   app.use('/api', require('./routes/network'));
+  app.use('/api', require('./routes/announcements'));
 
   app.get('/api/health', (req, res) => {
     res.json({
