@@ -10,6 +10,7 @@ import Watch from './pages/Watch';
 import Profile from './pages/Profile';
 import Channels from './pages/Channels';
 import Chats from './pages/Chats';
+import Messages from './pages/Messages';
 import Search from './pages/Search';
 import Notifications from './pages/Notifications';
 import Studio from './pages/Studio';
@@ -20,6 +21,7 @@ import OwnerPanel from './pages/OwnerPanel';
 import OwnerCenter from './pages/OwnerCenter';
 import Rules from './pages/Rules';
 import Streams from './pages/Streams';
+import Stream from './pages/Stream';
 import StreamApply from './pages/StreamApply';
 import StreamWatch from './pages/StreamWatch';
 import StreamStudio from './pages/StreamStudio';
@@ -43,6 +45,7 @@ export default function App() {
             <Route path="/channels" element={<Channels />} />
             <Route path="/channels/:id" element={<Channels />} />
             <Route path="/chats" element={<Chats />} />
+            <Route path="/messages" element={<Messages />} />
             <Route path="/search" element={<Search />} />
             <Route path="/notifications" element={<Notifications />} />
             <Route path="/studio" element={<Studio />} />
@@ -52,6 +55,7 @@ export default function App() {
             <Route path="/owner" element={<OwnerPanel />} />
             <Route path="/owner-center" element={<OwnerCenter />} />
             <Route path="/rules" element={<Rules />} />
+            <Route path="/stream" element={<Stream />} />
             <Route path="/streams" element={<Streams />} />
             <Route path="/streams/apply" element={<StreamApply />} />
             <Route path="/streams/:id" element={<StreamWatch />} />
