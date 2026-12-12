@@ -21,6 +21,7 @@ const DIRS = {
 
 function ensureDirs() {
   for (const dir of Object.values(DIRS)) fs.mkdirSync(dir, { recursive: true });
+  cleanupChunkSessions();
 }
 
 const MIME_EXT = {
@@ -215,4 +216,9 @@ function ensureMusicLibrary() {
   }
 }
 
-module.exports = { ensureDirs, saveStream, removeUpload, ensureMusicLibrary, DIRS, ROOT };
+module.exports = {
+  ensureDirs, saveStream, removeUpload, ensureMusicLibrary, DIRS, ROOT,
+  mimeFromName, safeExt,
+  CHUNK_SIZE, CHUNK_ROOT,
+  createChunkSession, saveChunkPart, completeChunks, abortChunks, readChunkMeta,
+};
