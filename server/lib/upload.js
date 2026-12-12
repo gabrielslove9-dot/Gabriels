@@ -216,6 +216,191 @@ function ensureMusicLibrary() {
   }
 }
 
+/* --------------------------- загрузка по частям -------------------------- */
+
+const CHUNK_ROOT = path.join(ROOT, '.chunks');
+const CHUNK_SIZE = 6 * 1024 * 1024;
+const MAX_CHUNKS = 700; // 700 × 6 МБ ≈ 4 ГБ — с запасом под лимит видео
+const SESSION_TTL = 12 * 60 * 60 * 1000;
+
+function sessionDir(id) {
+  return path.join(CHUNK_ROOT, id);
+}
+
+function validSessionId(id) {
+  return typeof id === 'string' && /^[a-f0-9]{24}$/.test(id);
+}
+
+function readChunkMeta(id) {
+  if (!validSessionId(id)) return null;
+  try {
+    return JSON.parse(fs.readFileSync(path.join(sessionDir(id), 'meta.json'), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function writeChunkMeta(id, meta) {
+  fs.writeFileSync(path.join(sessionDir(id), 'meta.json'), JSON.stringify(meta));
+}
+
+/** Убираем брошенные сессии, чтобы не занимать диск. */
+function cleanupChunkSessions() {
+  try {
+    if (!fs.existsSync(CHUNK_ROOT)) return;
+    const now = Date.now();
+    for (const name of fs.readdirSync(CHUNK_ROOT)) {
+      const dir = path.join(CHUNK_ROOT, name);
+      try {
+        if (now - fs.statSync(dir).mtimeMs > SESSION_TTL) fs.rmSync(dir, { recursive: true, force: true });
+      } catch { /* ignore */ }
+    }
+  } catch { /* ignore */ }
+}
+
+function createChunkSession({ folder = 'video', mime, size, userId, maxBytes, name }) {
+  ensureDirs();
+  fs.mkdirSync(CHUNK_ROOT, { recursive: true });
+  const id = crypto.randomBytes(12).toString('hex');
+  fs.mkdirSync(sessionDir(id), { recursive: true });
+  const meta = {
+    id, folder, mime: String(mime || ''), name: String(name || ''),
+    size: Number(size) || 0, userId, maxBytes: Number(maxBytes) || config.MAX_VIDEO_BYTES,
+    createdAt: Date.now(), sizes: {},
+  };
+  writeChunkMeta(id, meta);
+  return meta;
+}
+
+/** Сохранение одной части; повторная часть с тем же номером заменяет старую. */
+function saveChunkPart(id, index, req, { userId }) {
+  return new Promise((resolve, reject) => {
+    const meta = readChunkMeta(id);
+    if (!meta) {
+      reject(Object.assign(new Error('Загрузка не найдена — начните заново.'), { status: 404 }));
+      return;
+    }
+    if (meta.userId !== userId) {
+      reject(Object.assign(new Error('Эта загрузка принадлежит другому аккаунту.'), { status: 403 }));
+      return;
+    }
+    if (!Number.isInteger(index) || index < 0 || index >= MAX_CHUNKS) {
+      reject(Object.assign(new Error('Неверный номер части файла.'), { status: 400 }));
+      return;
+    }
+
+    const partPath = path.join(sessionDir(id), `part-${String(index).padStart(5, '0')}`);
+    const out = fs.createWriteStream(partPath);
+    let size = 0;
+    let failed = false;
+
+    const fail = (err) => {
+      if (failed) return;
+      failed = true;
+      out.destroy();
+      try { fs.unlinkSync(partPath); } catch { /* ignore */ }
+      reject(err);
+    };
+
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      const already = Object.entries(meta.sizes || {})
+        .filter(([key]) => key !== String(index))
+        .reduce((sum, [, value]) => sum + Number(value || 0), 0);
+      if (already + size > meta.maxBytes) {
+        const limitGb = (meta.maxBytes / (1024 * 1024 * 1024)).toFixed(2).replace('.', ',');
+        fail(Object.assign(new Error(`Файл больше лимита ${limitGb} ГБ.`), { status: 413 }));
+        req.destroy();
+      }
+    });
+    req.on('error', fail);
+    out.on('error', fail);
+    out.on('finish', () => {
+      if (failed) return;
+      if (size === 0) {
+        fail(Object.assign(new Error('Пустая часть файла.'), { status: 400 }));
+        return;
+      }
+      const fresh = readChunkMeta(id) || meta;
+      fresh.sizes = { ...(fresh.sizes || {}), [String(index)]: size };
+      writeChunkMeta(id, fresh);
+      const received = Object.values(fresh.sizes).reduce((sum, value) => sum + Number(value || 0), 0);
+      resolve({ index, size, received, total: fresh.size });
+    });
+    req.pipe(out);
+  });
+}
+
+/** Склейка частей в готовый файл в папке профиля. */
+async function completeChunks(id, { userId }) {
+  const meta = readChunkMeta(id);
+  if (!meta) throw Object.assign(new Error('Загрузка не найдена — начните заново.'), { status: 404 });
+  if (meta.userId !== userId) throw Object.assign(new Error('Эта загрузка принадлежит другому аккаунту.'), { status: 403 });
+
+  const dir = sessionDir(id);
+  const parts = fs.readdirSync(dir).filter((file) => file.startsWith('part-')).sort();
+  if (!parts.length) throw Object.assign(new Error('Не загружено ни одной части файла.'), { status: 400 });
+
+  const sizes = parts.map((file) => fs.statSync(path.join(dir, file)).size);
+  const total = sizes.reduce((sum, value) => sum + value, 0);
+  if (total === 0) throw Object.assign(new Error('Файл пустой.'), { status: 400 });
+  if (meta.size && total !== meta.size) {
+    const missing = meta.size - total;
+    throw Object.assign(new Error(`Не хватает ${Math.max(0, missing)} байт — часть файла не загрузилась. Попробуйте снова.`), { status: 400 });
+  }
+
+  const folder = DIRS[meta.folder] ? meta.folder : 'file';
+  const target = DIRS[folder];
+  const ext = safeExt(meta.mime, folder === 'video' ? 'mp4' : folder === 'image' ? 'jpg' : 'bin');
+  const filename = `${Date.now().toString(36)}-${crypto.randomBytes(8).toString('hex')}.${ext}`;
+  const output = path.join(target, filename);
+  const out = fs.createWriteStream(output);
+
+  await new Promise((resolve, reject) => {
+    let failed = false;
+    const fail = (err) => {
+      if (failed) return;
+      failed = true;
+      out.destroy();
+      try { fs.unlinkSync(output); } catch { /* ignore */ }
+      reject(err);
+    };
+    out.on('error', fail);
+    (async () => {
+      try {
+        for (const file of parts) {
+          await new Promise((done, bad) => {
+            const input = fs.createReadStream(path.join(dir, file));
+            input.on('error', bad);
+            input.on('end', done);
+            input.pipe(out, { end: false });
+          });
+        }
+        out.end(() => { if (!failed) resolve(); });
+      } catch (err) {
+        fail(err);
+      }
+    })();
+  });
+
+  fs.rmSync(dir, { recursive: true, force: true });
+  return {
+    url: `/uploads/${path.basename(target)}/${filename}`,
+    path: output,
+    size: total,
+    mime: meta.mime,
+    name: filename,
+  };
+}
+
+function abortChunks(id, { userId }) {
+  const meta = readChunkMeta(id);
+  if (!meta) return { ok: true };
+  if (meta.userId !== userId) throw Object.assign(new Error('Эта загрузка принадлежит другому аккаунту.'), { status: 403 });
+  fs.rmSync(sessionDir(id), { recursive: true, force: true });
+  return { ok: true };
+}
+
 module.exports = {
   ensureDirs, saveStream, removeUpload, ensureMusicLibrary, DIRS, ROOT,
   mimeFromName, safeExt,
