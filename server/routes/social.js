@@ -229,8 +229,16 @@ router.post('/ads/:id/click', (req, res) => {
 /* --------------------------- музыкальная библиотека ---------------------- */
 
 router.get('/music', (req, res) => {
-  const tracks = db.all('SELECT * FROM music_tracks ORDER BY id');
-  res.json({ items: tracks, license_note: 'Все треки доступны для использования в видео на VEXO SOCIAL.' });
+  const query = String(req.query.q || '').trim().slice(0, 80);
+  const tracks = query
+    ? db.all('SELECT * FROM music_tracks WHERE title LIKE ? OR artist LIKE ? ORDER BY title LIMIT 60',
+      [`%${query}%`, `%${query}%`])
+    : db.all('SELECT * FROM music_tracks ORDER BY id LIMIT 200');
+  res.json({
+    items: tracks,
+    query,
+    license_note: 'Все треки доступны для использования в видео на VEXO SOCIAL.',
+  });
 });
 
 router.post('/music', (req, res) => {
