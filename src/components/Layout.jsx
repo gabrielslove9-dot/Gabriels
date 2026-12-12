@@ -216,8 +216,14 @@ export default function Layout() {
         <NavLink to="/chats" className={({ isActive: a }) => (a ? 'active' : '')}>
           <Icon name="chat" size={21} /><span>Чаты</span>
         </NavLink>
+        <NavLink to="/messages" className={({ isActive: a }) => (a ? 'active' : '')}>
+          <Icon name="lock" size={21} /><span>Личные</span>
+        </NavLink>
         <NavLink to="/channels" className={({ isActive: a }) => (a ? 'active' : '')}>
           <Icon name="channel" size={21} /><span>Каналы</span>
+        </NavLink>
+        <NavLink to="/stream" className={({ isActive: a }) => (a ? 'active' : '')}>
+          <Icon name="broadcast" size={21} /><span>Стрим</span>
         </NavLink>
         {canSettings ? (
           <NavLink to="/settings" className={({ isActive: a }) => (a ? 'active owner-only' : 'owner-only')}>
