@@ -54,6 +54,17 @@ export function AppProvider({ children }) {
     };
   }, [refresh]);
 
+  const [network, setNetwork] = useState({ flags: {}, access: false });
+
+  const refreshNetwork = useCallback(async () => {
+    try {
+      const data = await api('/network/state');
+      setNetwork({ flags: data.flags || {}, access: Boolean(data.access) });
+    } catch (error) {
+      /* платформа может быть закрыта на техработы — это не ошибка входа */
+    }
+  }, []);
+
   const logout = useCallback(async () => {
     try { await api('/auth/logout', { method: 'POST' }); } catch { /* ignore */ }
     setUser(null);
@@ -70,6 +81,9 @@ export function AppProvider({ children }) {
     isOwner: Boolean(user && user.is_owner),
     canPanel: Boolean(user && (user.is_owner || (user.permissions || []).includes('panel.access'))),
     canSettings: Boolean(user && (user.is_owner || (user.permissions || []).includes('settings.access'))),
+    canNetwork: Boolean(user && network.access),
+    networkFlags: network.flags || {},
+    refreshNetwork,
   };
 
   return (
