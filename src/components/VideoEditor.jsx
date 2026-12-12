@@ -23,7 +23,7 @@ const fmtBytes = (bytes) => {
  * обрезка моментов, текст поверх кадра, музыка из библиотеки или с телефона,
  * предпросмотр результата и публикация.
  */
-export default function VideoEditor({ open, onClose, onDone }) {
+export default function VideoEditor({ open, onClose, onDone, defaultKind = 'long' }) {
   const { user, toast } = useApp();
   const [caps, setCaps] = useState(null);
   const [source, setSource] = useState(null);
@@ -54,6 +54,11 @@ export default function VideoEditor({ open, onClose, onDone }) {
     if (!open) return;
     api('/editor/capabilities').then(setCaps).catch(() => setCaps({ ffmpeg: false }));
   }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    setForm((f) => ({ ...f, kind: defaultKind === 'short' ? 'short' : 'long' }));
+  }, [open, defaultKind]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -419,16 +424,33 @@ export default function VideoEditor({ open, onClose, onDone }) {
               </label>
               <p className="small dim" style={{ marginTop: 6 }}>Выбрано: {soundLabel}</p>
 
-              <h3 className="ve-step">5. Посмотреть результат</h3>
+              <h3 className="ve-step">5. Посмотреть результат целиком</h3>
               <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
                 {!preview ? (
                   <button type="button" className="btn btn-primary btn-sm" onClick={startPreview} disabled={!source || recording}>
-                    <Icon name="play" size={15} /> Смотреть результат
+                    <Icon name="play" size={15} /> Смотреть результат с песней
                   </button>
                 ) : (
                   <button type="button" className="btn btn-ghost btn-sm" onClick={stopPreview}>■ Остановить</button>
                 )}
                 <span className="small dim">{fmtTime(clock)} / {fmtTime(trim.end || duration)}</span>
+              </div>
+
+              <div style={{
+                marginTop: 10, padding: 12, borderRadius: 12,
+                border: '1px solid rgba(255,255,255,0.12)', background: 'rgba(255,255,255,0.05)',
+              }}>
+                <div className="small" style={{ fontWeight: 700, marginBottom: 8 }}>Итог перед публикацией</div>
+                <div className="ve-summary">
+                  <div className="ve-summary-row"><span>Файл</span><b className="ellipsis">{source ? `${source.name} · ${fmtBytes(source.size)}` : 'не выбран'}</b></div>
+                  <div className="ve-summary-row"><span>Длительность</span><b>{fmtTime(Math.max(0, (trim.end || 0) - (trim.start || 0)))} из {fmtTime(duration)}</b></div>
+                  <div className="ve-summary-row"><span>Текст на видео</span><b className="ellipsis">{overlay.value.trim() ? `«${overlay.value.trim()}»` : 'без текста'}</b></div>
+                  <div className="ve-summary-row"><span>Песня</span><b className="ellipsis">{soundLabel}</b></div>
+                  <div className="ve-summary-row"><span>Формат</span><b>{form.kind === 'short' ? 'SHORT (до 180 сек)' : 'Длинное видео'}</b></div>
+                </div>
+                <p className="small dim" style={{ margin: '8px 0 0' }}>
+                  Нажмите «Смотреть результат с песней» — плеер выше проиграет выбранный кусок вместе с музыкой и текстом, как увидят зрители.
+                </p>
               </div>
             </section>
           ) : null}
