@@ -285,6 +285,45 @@ router.post('/users/:id/status', (req, res) => {
   return res.json({ ok: true, user: userRow(db.get('SELECT * FROM users WHERE id = ?', [user.id])) });
 });
 
+router.delete('/users/:id', (req, res) => {
+  const id = Number(req.params.id);
+  const user = db.get('SELECT * FROM users WHERE id = ?', [id]);
+  if (!user) return res.status(404).json({ error: 'Пользователь не найден.' });
+  if (perms.isOwner(user.id)) return res.status(400).json({ error: 'Нельзя удалить аккаунт владельца.' });
+  if (user.id === req.user.id) return res.status(400).json({ error: 'Нельзя удалить собственный аккаунт.' });
+  const safe = (sql, params) => { try { db.run(sql, params); } catch { /* связанной таблицы может не быть */ } };
+
+  const streams = db.all('SELECT id FROM streams WHERE user_id = ?', [id]) || [];
+  for (const stream of streams) {
+    safe('DELETE FROM stream_chat WHERE stream_id = ?', [stream.id]);
+    safe('DELETE FROM stream_viewers WHERE stream_id = ?', [stream.id]);
+    safe('UPDATE stream_permissions SET status = \'revoked\' WHERE stream_id = ?', [stream.id]);
+    safe('DELETE FROM streams WHERE id = ?', [stream.id]);
+  }
+  safe('DELETE FROM sessions WHERE user_id = ?', [id]);
+  db.run("UPDATE users SET status = 'deleted', deleted_at = ?, email = ?, username = ?, bio = NULL, avatar_url = NULL, cover_url = NULL WHERE id = ?",
+    [Date.now(), `deleted+${id}@vexo.local`, `deleted_${id}`, id]);
+  perms.logAudit(req.user.id, 'owner.user.purge', 'user', id, { username: user.username, streams: streams.length }, req.ip);
+  res.json({ ok: true, deleted_streams: streams.length });
+});
+
+router.post('/broadcast', (req, res) => {
+  const title = auth.cleanText(req.body.title, 140);
+  const body = auth.cleanText(req.body.text, 1200);
+  if (!title) return res.status(400).json({ error: 'Введите заголовок рассылки.' });
+  const text = body ? `${title}: ${body}` : title;
+  const users = db.all("SELECT id FROM users WHERE status = 'active' AND id != ?", [req.user.id]) || [];
+  let sent = 0;
+  for (const row of users) {
+    try {
+      game.notify(row.id, { type: 'system', actorId: req.user.id, targetType: 'system', targetId: 0, text });
+      sent += 1;
+    } catch { /* пропускаем отдельного получателя */ }
+  }
+  perms.logAudit(req.user.id, 'owner.broadcast', 'system', 0, { sent, title }, req.ip);
+  res.json({ ok: true, sent });
+});
+
 router.post('/users/:id/points', (req, res) => {
   const user = db.get('SELECT * FROM users WHERE id = ?', [Number(req.params.id)]);
   if (!user) return res.status(404).json({ error: 'Пользователь не найден.' });
