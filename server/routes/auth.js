@@ -59,6 +59,13 @@ router.post('/register', auth.rateLimit({ windowMs: 10 * 60 * 1000, max: 12, key
   if (!db.setting('registration_open', true)) {
     return res.status(403).json({ error: 'Регистрация временно закрыта администрацией.' });
   }
+  const netFlags = require('../lib/network').flags();
+  if (netFlags.maintenance) {
+    return res.status(503).json({ error: 'На платформе технические работы: регистрация временно недоступна.' });
+  }
+  if (netFlags.registration_closed) {
+    return res.status(403).json({ error: 'Регистрация временно закрыта администрацией VEXO.' });
+  }
   const username = auth.validateUsername(req.body.username);
   if (!username.ok) return res.status(400).json({ error: username.error });
   const email = auth.validateEmail(req.body.email);
@@ -164,6 +171,16 @@ router.post('/login', auth.rateLimit({ windowMs: 10 * 60 * 1000, max: 15, keyPre
   if (user.status === 'deleted') return res.status(403).json({ error: 'Аккаунт удалён.' });
   if (user.status === 'suspended') {
     return res.status(403).json({ error: 'Аккаунт приостановлен. Обратитесь в поддержку.' });
+  }
+
+  const netState = require('../lib/network').flags();
+  if (!require('../lib/network').isAdmin(user.id)) {
+    if (netState.maintenance) {
+      return res.status(503).json({ error: 'На платформе технические работы. Вход временно недоступен.' });
+    }
+    if (netState.login_blocked) {
+      return res.status(403).json({ error: 'Вход в аккаунты временно закрыт администрацией VEXO.' });
+    }
   }
 
   // Вход под серверным адресом владельца всегда восстанавливает роль OWNER без
