@@ -658,6 +658,8 @@ function StreamControl({ toast }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [openId, setOpenId] = useState(null);
+  const [bTitle, setBTitle] = useState('');
+  const [bText, setBText] = useState('');
 
   const load = async () => {
     setLoading(true);
@@ -693,6 +695,27 @@ function StreamControl({ toast }) {
       await api(`/owner/streams/${stream.id}/action`, { method: 'POST', body: { action: name, reason: 'Решение владельца' } });
       toast(label, 'ok');
       await load();
+    } catch (e) { toast(e.message, 'error'); } finally { setBusy(false); }
+  };
+
+  const removeStream = async (stream) => {
+    if (!window.confirm(`Удалить трансляцию «${stream.title}» навсегда? Эфир, чат и зрители будут удалены.`)) return;
+    setBusy(true);
+    try {
+      await api(`/owner/streams/${stream.id}`, { method: 'DELETE' });
+      toast('Трансляция удалена', 'ok');
+      await load();
+    } catch (e) { toast(e.message, 'error'); } finally { setBusy(false); }
+  };
+
+  const sendBroadcast = async () => {
+    if (!bTitle.trim()) { toast('Введите заголовок рассылки', 'error'); return; }
+    setBusy(true);
+    try {
+      const data = await api('/owner/broadcast', { method: 'POST', body: { title: bTitle.trim(), text: bText.trim() } });
+      toast(`Рассылка отправлена: ${data.sent || 0} получателей`, 'ok');
+      setBTitle('');
+      setBText('');
     } catch (e) { toast(e.message, 'error'); } finally { setBusy(false); }
   };
 
@@ -736,6 +759,22 @@ function StreamControl({ toast }) {
         </div>
       </div>
 
+      <div className="card card-pad">
+        <b>Рассылка уведомлений</b>
+        <p className="small dim" style={{ margin: '6px 0 10px' }}>
+          Сообщение получат все активные пользователи VEXO и оно появится в их уведомлениях.
+        </p>
+        <div className="stack" style={{ gap: 8 }}>
+          <label className="field"><span>Заголовок</span>
+            <input value={bTitle} onChange={(e) => setBTitle(e.target.value)} placeholder="Например: Новые правила VEXO" maxLength={140} />
+          </label>
+          <label className="field"><span>Текст (необязательно)</span>
+            <textarea value={bText} onChange={(e) => setBText(e.target.value)} rows={3} maxLength={1200} placeholder="Подробности для пользователей" />
+          </label>
+          <button className="btn btn-primary btn-sm" disabled={busy} onClick={sendBroadcast}>Отправить всем</button>
+        </div>
+      </div>
+
       {items.length === 0 ? <div className="card card-pad small dim">Сейчас нет активных эфиров.</div> : null}
 
       {items.map((stream) => (
@@ -755,6 +794,9 @@ function StreamControl({ toast }) {
           </div>
 
           <div className="row gap-8" style={{ marginTop: 12, flexWrap: 'wrap' }}>
+            <button className="btn btn-ghost btn-sm" style={{ color: '#f87171' }} disabled={busy} onClick={() => removeStream(stream)}>
+              Удалить эфир
+            </button>
             <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => control(stream, { camera: stream.camera_enabled === false })}>
               {stream.camera_enabled === false ? 'Включить камеру' : 'Выключить камеру'}
             </button>
