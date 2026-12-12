@@ -59,7 +59,7 @@ function setSessionCookie(res, token, maxAgeMs = config.SESSION_TTL_MS) {
     'SameSite=Lax',
     `Max-Age=${Math.floor(maxAgeMs / 1000)}`,
   ];
-  if (process.env.COOKIE_SECURE === '1') parts.push('Secure');
+  if (process.env.COOKIE_SECURE === '1' || process.env.NODE_ENV === 'production') parts.push('Secure');
   res.append('Set-Cookie', parts.join('; '));
 }
 
