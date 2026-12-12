@@ -116,3 +116,101 @@ body {
 @media (max-width: 560px) {
   .announce-bar { top: 8px; padding: 10px 11px; gap: 8px; font-size: 13px; }
 }
+
+/* ===== Многоцветная палитра: убираем доминирование фиолетового ===== */
+:root {
+  --purple: #22d3ee;
+  --purple-deep: #0ea5e9;
+  --line: rgba(56, 189, 248, 0.22);
+  --muted: #b6c2d9;
+  --dim: #8fa0bb;
+  --glow: 0 0 0 1px rgba(34, 211, 238, 0.26), 0 12px 40px rgba(14, 165, 233, 0.2);
+  --grad: linear-gradient(120deg, #06b6d4 0%, #3b82f6 38%, #8b5cf6 70%, #ec4899 100%);
+  --grad-soft: linear-gradient(120deg, rgba(6, 182, 212, 0.2), rgba(59, 130, 246, 0.17) 55%, rgba(236, 72, 153, 0.15));
+}
+
+body {
+  background:
+    radial-gradient(1100px 620px at 8% -10%, rgba(6, 182, 212, 0.16), transparent 60%),
+    radial-gradient(900px 560px at 92% 0%, rgba(236, 72, 153, 0.14), transparent 62%),
+    radial-gradient(900px 700px at 50% 110%, rgba(52, 211, 153, 0.12), transparent 60%),
+    #070a12;
+}
+
+/* Кнопки и активные пункты — разные цвета вместо одного фиолетового */
+.btn-primary {
+  background-image: linear-gradient(120deg, #06b6d4, #3b82f6 52%, #6366f1);
+  border-color: transparent;
+  color: #fff;
+  font-weight: 600;
+}
+.btn-primary:hover { filter: brightness(1.08); }
+
+.tab.active,
+.panel-link.active,
+.nav-link.active,
+.sidebar-link.active,
+.panel-links a.active {
+  background-image: linear-gradient(120deg, rgba(6, 182, 212, 0.92), rgba(59, 130, 246, 0.9) 58%, rgba(236, 72, 153, 0.85));
+  color: #fff;
+  border-color: transparent;
+}
+
+.brand-mark,
+.logo-mark,
+.badge-owner,
+.avatar-ring {
+  background-image: linear-gradient(135deg, #22d3ee, #3b82f6 48%, #ec4899);
+}
+
+/* Полиш интерфейса: карточки, заголовки, поля */
+.card {
+  background: linear-gradient(180deg, rgba(19, 25, 39, 0.92), rgba(12, 16, 26, 0.92));
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 18px;
+  transition: border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+}
+.card:hover {
+  border-color: rgba(56, 189, 248, 0.38);
+  box-shadow: 0 14px 40px rgba(3, 8, 20, 0.5);
+}
+
+.section-title,
+.page-title {
+  letter-spacing: -0.015em;
+  background-image: linear-gradient(100deg, #e7f2ff, #a5f3fc 45%, #fbcfe8);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.input,
+input.input,
+textarea.input,
+select.input {
+  background: rgba(9, 13, 22, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-radius: 12px;
+  color: #f3f7ff;
+}
+.input:focus,
+input.input:focus,
+textarea.input:focus {
+  border-color: rgba(34, 211, 238, 0.65);
+  box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.16);
+  outline: none;
+}
+
+.chip.green { background: rgba(34, 197, 94, 0.16); color: #86efac; border-color: rgba(34, 197, 94, 0.4); }
+
+.panel-nav {
+  background: linear-gradient(180deg, rgba(13, 18, 30, 0.96), rgba(9, 12, 20, 0.96));
+  border-right: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #0ea5e9, #8b5cf6 55%, #ec4899);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.04); }
