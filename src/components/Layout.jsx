@@ -16,11 +16,13 @@ const MEDIA_NAV = [
   { to: '/shorts', label: 'SHORTS', icon: 'shorts' },
   { to: '/videos', label: 'Длинные видео', icon: 'video' },
   { to: '/channels', label: 'Каналы', icon: 'channel' },
+  { to: '/stream', label: 'Стрим', icon: 'broadcast' },
   { to: '/news', label: 'Новости', icon: 'news' },
 ];
 
 const SOCIAL_NAV = [
-  { to: '/chats', label: 'Чаты', icon: 'chat' },
+  { to: '/chats', label: 'Чаты и группы', icon: 'chat' },
+  { to: '/messages', label: 'Личные сообщения', icon: 'lock' },
   { to: '/streams', label: 'Трансляции', icon: 'broadcast' },
   { to: '/my-streams', label: 'Мои трансляции', icon: 'video' },
   { to: '/reports', label: 'Жалобы', icon: 'flag' },
