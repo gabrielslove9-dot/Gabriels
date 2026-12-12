@@ -4,11 +4,13 @@ import { api, uploadFile } from '../api';
 import { useApp } from '../store';
 import { Avatar, Empty, Icon, Modal, Spinner, fmtCount, fmtDuration, timeAgo } from '../components/ui';
 import { CreateModal } from '../components/Content';
+import VideoEditor from '../components/VideoEditor';
 
 export default function Studio() {
   const { user, toast } = useApp();
   const [data, setData] = useState(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const [editorOpen, setEditorOpen] = useState(false);
   const [createKind, setCreateKind] = useState('post');
   const [music, setMusic] = useState([]);
   const [musicOpen, setMusicOpen] = useState(false);
@@ -59,13 +61,14 @@ export default function Studio() {
 
   return (
     <div className="page">
+      <VideoEditor open={editorOpen} onClose={() => setEditorOpen(false)} onDone={() => { window.location.assign('/videos'); }} />
       <div className="page-head">
         <div>
           <h1 className="page-title">Студия VEXO</h1>
           <p className="page-sub">Загружайте видео, публикуйте новости и управляйте контентом</p>
         </div>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-          <button className="btn btn-primary btn-sm" onClick={() => { setCreateKind('video'); setCreateOpen(true); }}>
+          <button className="btn btn-primary btn-sm" onClick={() => { setEditorOpen(true); }}>
             <Icon name="video" size={15} /> Загрузить видео
           </button>
           <button className="btn btn-ghost btn-sm" onClick={() => { setCreateKind('post'); setCreateOpen(true); }}>
