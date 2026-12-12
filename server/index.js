@@ -60,6 +60,7 @@ async function createApp() {
   app.use('/api/me', require('./routes/me'));
   app.use('/api', require('./routes/network'));
   app.use('/api', require('./routes/announcements'));
+  app.use('/api/editor', require('./routes/editor').router);
 
   app.get('/api/health', (req, res) => {
     res.json({
