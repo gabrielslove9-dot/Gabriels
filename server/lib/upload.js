@@ -16,6 +16,7 @@ const DIRS = {
   avatar: path.join(ROOT, 'avatars'),
   file: path.join(ROOT, 'files'),
   music: path.join(ROOT, 'music'),
+  audio: path.join(ROOT, 'audio'),
 };
 
 function ensureDirs() {
