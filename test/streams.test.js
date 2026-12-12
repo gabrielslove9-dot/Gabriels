@@ -165,6 +165,35 @@ async function main() {
     assert.strictEqual(secondStart.status, 409, 'одно разрешение запустило второй эфир');
     ok('повторно использовать разрешение нельзя');
 
+    /* -------------------- контроль эфира владельцем ---------------------- */
+    const camOff = await owner.req('POST', `/api/owner/streams/${streamId}/control`, { body: { camera: false } });
+    assert.strictEqual(camOff.status, 200, `отключение камеры: ${camOff.text}`);
+    assert.strictEqual(camOff.json.stream.camera_enabled, false, 'камера не отключилась');
+
+    const publicAfterCam = await viewer.req('GET', '/api/streams');
+    assert.strictEqual(publicAfterCam.status, 200);
+    const camRow = (publicAfterCam.json.streams || []).find((item) => Number(item.id) === Number(streamId));
+    assert.ok(camRow, 'эфир пропал из списка зрителей');
+    assert.strictEqual(camRow.camera_enabled, false, 'зритель не видит отключённую камеру');
+
+    const micOff = await owner.req('POST', `/api/owner/streams/${streamId}/control`, { body: { microphone: false } });
+    assert.strictEqual(micOff.status, 200, `отключение микрофона: ${micOff.text}`);
+    assert.strictEqual(micOff.json.stream.microphone_enabled, false, 'микрофон не отключился');
+
+    const backOn = await owner.req('POST', `/api/owner/streams/${streamId}/control`, { body: { camera: true, microphone: true } });
+    assert.strictEqual(backOn.status, 200);
+    assert.strictEqual(backOn.json.stream.camera_enabled, true, 'камера не включилась обратно');
+    assert.strictEqual(backOn.json.stream.microphone_enabled, true, 'микрофон не включился обратно');
+
+    const strangerControl = await stranger.req('POST', `/api/owner/streams/${streamId}/control`, { body: { camera: false } });
+    assert.strictEqual(strangerControl.status, 403, 'обычный пользователь управляет чужим эфиром');
+
+    const adminMessage = await owner.req('POST', `/api/owner/streams/${streamId}/message`, { body: { body: 'Предупреждение от администрации' } });
+    assert.strictEqual(adminMessage.status, 200, `сообщение владельца в чат эфира: ${adminMessage.text}`);
+    const chatAfterAdmin = db.get('SELECT body FROM stream_chat WHERE stream_id = ? AND body = ?', [streamId, 'Предупреждение от администрации']);
+    assert.ok(chatAfterAdmin, 'сообщение владельца не сохранилось в чате эфира');
+    ok('OWNER управляет эфиром: камера, микрофон и сообщение в чат');
+
     /* --------------------------- зритель и чат ----------------------------- */
     const join = await viewer.req('POST', `/api/streams/${streamId}/join`, { body: { session_key: 'viewer-session' } });
     assert.strictEqual(join.status, 200, `вход зрителя: ${join.text}`);
@@ -434,6 +463,32 @@ async function main() {
     const devPmAfter = await viewer.req('GET', '/api/pm-admin');
     assert.strictEqual(devPmAfter.status, 403, 'после снятия роли DEVELOPER доступ сохранился');
     ok('доступ к PM admin даётся только роли DEVELOPER и снимается вместе с ролью');
+
+    /* --------------- блокировка завершает эфир и отзывает разрешения ------ */
+    const blockAuthor = await owner.req('POST', `/api/owner/moderation/users/${authorData.user.id}/action`, {
+      body: { action: 'block', reason: 'Нарушение правил платформы' },
+    });
+    assert.strictEqual(blockAuthor.status, 200, `блокировка автора: ${blockAuthor.text}`);
+
+    const activeAfterBlock = await owner.req('GET', '/api/owner/streams/active');
+    assert.strictEqual(activeAfterBlock.status, 200);
+    assert.ok(
+      !(activeAfterBlock.json.items || []).some((item) => Number(item.user_id) === Number(authorData.user.id)),
+      'эфир заблокированного автора продолжает идти',
+    );
+
+    const permsAfterBlock = await owner.req('GET', '/api/owner/streams/permissions');
+    assert.strictEqual(permsAfterBlock.status, 200);
+    assert.ok(
+      !(permsAfterBlock.json.items || []).some(
+        (item) => Number(item.user_id) === Number(authorData.user.id) && item.status === 'pending',
+      ),
+      'неиспользованное разрешение не отозвано при блокировке',
+    );
+
+    const blockedAccess = await author.req('GET', '/api/streams/mine');
+    assert.ok([401, 403].includes(blockedAccess.status), 'заблокированный автор продолжает пользоваться платформой');
+    ok('блокировка автора завершает эфир и отзывает его разрешения');
 
     console.log(`\nВсе проверки пройдены: ${passed}`);
   } finally {
