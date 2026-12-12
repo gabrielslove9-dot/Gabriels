@@ -446,6 +446,19 @@ const ACHIEVEMENTS = [
 
 /* Новые сущности обновления: правила, стримы, разрешения, модерация, аудит. */
 const EXTRA_SCHEMA = `
+CREATE TABLE IF NOT EXISTS render_jobs (
+  id TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'queued',
+  progress INTEGER NOT NULL DEFAULT 0,
+  input_url TEXT,
+  music_url TEXT,
+  output_url TEXT,
+  params TEXT,
+  error TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS rules (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   section TEXT NOT NULL DEFAULT 'general',
