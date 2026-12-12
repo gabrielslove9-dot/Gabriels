@@ -16,6 +16,7 @@ const AGES = ['0+', '6+', '12+', '16+', '18+'];
 
 function blank() {
   return {
+    channel_id: '',
     title: '',
     description: '',
     category: '',
@@ -48,6 +49,8 @@ export default function StreamApply() {
   const { user, toast } = useApp();
   const navigate = useNavigate();
   const { data, loading, error } = useLoad(() => api('/streams/mine'), []);
+  const channelsLoad = useLoad(() => api('/channels?mine=1'), []);
+  const myChannels = (channelsLoad.data && channelsLoad.data.items) || [];
   const [form, setForm] = useState(blank());
   const [agreement, setAgreement] = useState(false);
   const [preview, setPreview] = useState(false);
@@ -81,7 +84,7 @@ export default function StreamApply() {
     return {
       ...form,
       tags,
-      channel_id: null,
+      channel_id: form.channel_id ? Number(form.channel_id) : null,
       scheduled_at: form.is_scheduled && form.scheduled_at ? new Date(form.scheduled_at).getTime() : null,
       planned_duration: Number(form.planned_duration) || 60,
       is_scheduled: Boolean(form.is_scheduled),
@@ -90,6 +93,8 @@ export default function StreamApply() {
   }, [form, agreement]);
 
   const save = async (submit) => {
+    if (submit && myChannels.length > 0 && !form.channel_id) { toast('Выберите канал, от имени которого пойдёт трансляция.', 'error'); return; }
+    if (submit && !form.title.trim()) { toast('Укажите название трансляции.', 'error'); return; }
     if (submit && !agreement) { toast('Подтвердите согласие с правилами VEXO STREAMS.', 'error'); return; }
     setBusy(submit ? 'submit' : 'draft');
     try {
@@ -125,6 +130,21 @@ export default function StreamApply() {
       <div className="split">
         <div className="card card-pad">
           <div className="section-title" style={{ marginTop: 0 }}><h2>Основная информация</h2></div>
+          <div className="field">
+            <label htmlFor="st-channel">Канал</label>
+            <select id="st-channel" className="select" value={form.channel_id} onChange={set('channel_id')}>
+              <option value="">Выберите канал</option>
+              {myChannels.map((channel) => (
+                <option key={channel.id} value={channel.id}>{channel.name}</option>
+              ))}
+            </select>
+            {myChannels.length === 0 ? (
+              <div className="small dim mt-8">
+                У вас пока нет канала, где вы владелец или администратор.{' '}
+                <a href="/channels">Создайте канал</a>, чтобы выбрать его здесь.
+              </div>
+            ) : null}
+          </div>
           <div className="field">
             <label htmlFor="st-title">Название трансляции</label>
             <input id="st-title" className="input" value={form.title} onChange={set('title')} maxLength={120} placeholder="Например: Разбор новых функций VEXO" />
