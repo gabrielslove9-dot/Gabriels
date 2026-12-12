@@ -191,7 +191,7 @@ function ShortViewer({ items, startIndex, onClose }) {
 export default function Shorts() {
   const [items, setItems] = useState(null);
   const [error, setError] = useState('');
-  const [openIndex, setOpenIndex] = useState(-1);
+  const [openIndex, setOpenIndex] = useState(0);
 
   const load = useCallback(async () => {
     try {
