@@ -127,6 +127,28 @@ export default function StreamStudio() {
         if (pc) pc.addIceCandidate(new RTCIceCandidate(body.payload.candidate)).catch(() => {});
       }
       if (kind === 'signal' && body.type === 'leave') closePeer(body.from);
+      if (kind === 'stream_control') {
+        if (body.camera === false) {
+          setCamOn(false);
+          (streamRef.current ? streamRef.current.getVideoTracks() : []).forEach((track) => { track.enabled = false; });
+          toast('Администрация отключила вашу камеру.', 'error');
+        }
+        if (body.camera === true) {
+          setCamOn(true);
+          (streamRef.current ? streamRef.current.getVideoTracks() : []).forEach((track) => { track.enabled = true; });
+          toast('Администрация включила камеру.', 'info');
+        }
+        if (body.microphone === false) {
+          setMicOn(false);
+          (streamRef.current ? streamRef.current.getAudioTracks() : []).forEach((track) => { track.enabled = false; });
+          toast('Администрация отключила ваш микрофон.', 'error');
+        }
+        if (body.microphone === true) {
+          setMicOn(true);
+          (streamRef.current ? streamRef.current.getAudioTracks() : []).forEach((track) => { track.enabled = true; });
+          toast('Администрация включила микрофон.', 'info');
+        }
+      }
       if (kind === 'ended') {
         stopLocal();
         closeAllPeers();
