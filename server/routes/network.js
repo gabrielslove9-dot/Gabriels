@@ -96,13 +96,13 @@ router.post('/network/flags', requireUser, (req, res) => {
 });
 
 /** Список аккаунтов с доступом к управлению соцсетью. */
-router.get('/network/admins', auth.requireUser, (req, res) => {
+router.get('/network/admins', requireUser, (req, res) => {
   if (!network.isAdmin(req.user.id)) return res.status(403).json({ error: 'Нет доступа.' });
   res.json({ items: network.admins() });
 });
 
 /** Владелец или держатель кода может закрыть доступ другому аккаунту. */
-router.post('/network/admins/:id/revoke', auth.requireUser, (req, res) => {
+router.post('/network/admins/:id/revoke', requireUser, (req, res) => {
   if (!network.isAdmin(req.user.id)) return res.status(403).json({ error: 'Нет доступа.' });
   const id = Number(req.params.id);
   if (!id) return res.status(400).json({ error: 'Некорректный аккаунт.' });
@@ -113,7 +113,7 @@ router.post('/network/admins/:id/revoke', auth.requireUser, (req, res) => {
 });
 
 /** Сводка для экрана управления: счётчики и текущее состояние. */
-router.get('/network/overview', auth.requireUser, (req, res) => {
+router.get('/network/overview', requireUser, (req, res) => {
   if (!network.isAdmin(req.user.id)) return res.status(403).json({ error: 'Нет доступа.' });
   const count = (sql, params) => Number(db.get(sql, params || []).c);
   res.json({
