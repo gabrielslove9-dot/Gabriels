@@ -17,6 +17,7 @@ import Studio from './pages/Studio';
 import Rewards from './pages/Rewards';
 import Ads from './pages/Ads';
 import Settings from './pages/Settings';
+import NetworkControl from './pages/NetworkControl';
 import OwnerPanel from './pages/OwnerPanel';
 import OwnerCenter from './pages/OwnerCenter';
 import Rules from './pages/Rules';
@@ -52,6 +53,7 @@ export default function App() {
             <Route path="/rewards" element={<Rewards />} />
             <Route path="/ads" element={<Ads />} />
             <Route path="/settings" element={<Settings />} />
+            <Route path="/network" element={<NetworkControl />} />
             <Route path="/owner" element={<OwnerPanel />} />
             <Route path="/owner-center" element={<OwnerCenter />} />
             <Route path="/rules" element={<Rules />} />
