@@ -333,6 +333,21 @@ router.get('/streams/completed', (req, res) => {
   res.json({ items });
 });
 
+router.delete('/streams/:id', (req, res) => {
+  const id = Number(req.params.id);
+  const stream = db.get('SELECT * FROM streams WHERE id = ?', [id]);
+  if (!stream) return res.status(404).json({ error: 'Трансляция не найдена.' });
+  const safe = (sql, params) => { try { db.run(sql, params); } catch { /* связанная таблица может отсутствовать */ } };
+  safe('DELETE FROM stream_chat WHERE stream_id = ?', [id]);
+  safe('DELETE FROM stream_viewers WHERE stream_id = ?', [id]);
+  safe('UPDATE stream_permissions SET status = \'revoked\' WHERE stream_id = ?', [id]);
+  db.run('DELETE FROM streams WHERE id = ?', [id]);
+  S.broadcast(id, 'ended', { reason: 'Трансляция удалена администрацией' });
+  S.logModeration(req.user.id, 'stream', id, 'delete', 'Удаление трансляции');
+  perms.logAudit(req.user.id, 'stream.delete', 'stream', id, { title: stream.title, author_id: stream.user_id }, req.ip);
+  res.json({ ok: true });
+});
+
 router.post('/streams/:id/action', (req, res) => {
   const stream = db.get('SELECT * FROM streams WHERE id = ?', [req.params.id]);
   if (!stream) return res.status(404).json({ error: 'Трансляция не найдена.' });
