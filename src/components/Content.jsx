@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, uploadFile } from '../api';
+import VideoEditor from './VideoEditor';
 import { useApp } from '../store';
 import {
   Avatar, Badges, Empty, Icon, Modal, Spinner, TextareaAuto, fmtCount, fmtDuration, timeAgo,
@@ -422,6 +423,8 @@ export function CreateModal({ open, onClose, onCreated, defaultTab = 'post' }) {
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
   const [uploading, setUploading] = useState('');
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editorKind, setEditorKind] = useState('long');
   const videoRef = useRef(null);
 
   useEffect(() => {
@@ -556,8 +559,17 @@ export function CreateModal({ open, onClose, onCreated, defaultTab = 'post' }) {
                   <Icon name="image" size={16} /> {uploading === 'thumb' ? 'Загрузка…' : 'Обложка'}
                   <input type="file" accept="image/*" hidden onChange={(e) => pickFile(e.target.files[0], 'thumb')} />
                 </label>
-                <span className="small dim">до 512 МБ</span>
+                <button type="button" className="btn btn-ghost btn-sm"
+                  onClick={() => { setEditorKind(tab === 'short' ? 'short' : 'long'); setEditorOpen(true); }}>
+                  <Icon name="video" size={16} /> Монтаж, музыка, предпросмотр
+                </button>
+                <span className="small dim">до 1,35 ГБ</span>
               </div>
+              <p className="small dim" style={{ margin: '6px 0 0' }}>
+                {tab === 'short'
+                  ? 'SHORT — до 180 секунд. Если видео длиннее, обрежьте его в «Монтаж» — там же можно добавить песню с телефона и текст.'
+                  : 'В «Монтаж» можно записать видео камерой, обрезать моменты, наложить текст и выбрать песню из библиотеки или с телефона.'}
+              </p>
 
               {form.media_url ? (
                 <div className="editor">
@@ -610,6 +622,14 @@ export function CreateModal({ open, onClose, onCreated, defaultTab = 'post' }) {
           <button className="btn btn-primary btn-lg" onClick={submit} disabled={busy || uploading}>
             {busy ? 'Публикуем…' : tab === 'post' ? 'Опубликовать' : 'Загрузить видео'}
           </button>
+          {editorOpen ? (
+            <VideoEditor
+              open={editorOpen}
+              defaultKind={editorKind}
+              onClose={() => setEditorOpen(false)}
+              onDone={() => { setEditorOpen(false); if (onClose) onClose(); }}
+            />
+          ) : null}
         </div>
       )}
     </Modal>
