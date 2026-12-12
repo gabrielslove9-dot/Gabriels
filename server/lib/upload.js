@@ -25,10 +25,31 @@ function ensureDirs() {
 
 const MIME_EXT = {
   'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov', 'video/x-matroska': 'mkv',
-  'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif',
+  'video/x-msvideo': 'avi', 'video/3gpp': '3gp', 'video/mpeg': 'mpg',
+  'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/heic': 'heic',
   'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/webm': 'weba', 'audio/ogg': 'ogg',
+  'audio/mp4': 'm4a', 'audio/aac': 'aac', 'audio/flac': 'flac',
   'application/pdf': 'pdf', 'text/plain': 'txt', 'application/zip': 'zip',
 };
+
+/** Расширение → MIME. Телефоны часто присылают файл без типа (octet-stream). */
+const EXT_MIME = {
+  mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm',
+  mkv: 'video/x-matroska', avi: 'video/x-msvideo', '3gp': 'video/3gpp', mpg: 'video/mpeg',
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp',
+  gif: 'image/gif', heic: 'image/heic',
+  mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav',
+  ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg', flac: 'audio/flac',
+  pdf: 'application/pdf', txt: 'text/plain', zip: 'application/zip',
+};
+
+/** Тип по имени файла из заголовка X-File-Name (urlencoded) или fallback. */
+function mimeFromName(rawName) {
+  let name = String(rawName || '');
+  try { name = decodeURIComponent(name); } catch { /* оставляем как есть */ }
+  const ext = name.toLowerCase().includes('.') ? name.toLowerCase().split('.').pop() : '';
+  return EXT_MIME[ext] || '';
+}
 
 function safeExt(mime, fallback = 'bin') {
   return MIME_EXT[String(mime || '').toLowerCase()] || fallback;
@@ -42,7 +63,12 @@ function saveStream(req, { folder = 'file', maxBytes = config.MAX_FILE_BYTES, ki
   return new Promise((resolve, reject) => {
     const dir = DIRS[folder] || DIRS.file;
     fs.mkdirSync(dir, { recursive: true });
-    const mime = String(req.headers['content-type'] || 'application/octet-stream').split(';')[0].trim().toLowerCase();
+    let mime = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    if (!mime || mime === 'application/octet-stream') {
+      const guessed = mimeFromName(req.headers['x-file-name']);
+      if (guessed) mime = guessed;
+      else mime = mime || 'application/octet-stream';
+    }
     if (kinds && !kinds.some((prefix) => mime.startsWith(prefix))) {
       reject(Object.assign(new Error(`Недопустимый тип файла: ${mime}`), { status: 415 }));
       return;
