@@ -30,16 +30,6 @@ export default function Stream() {
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  if (!user) {
-    return (
-      <Empty
-        icon="broadcast"
-        title="VEXO STREAM"
-        text="Войдите, чтобы подавать заявки на эфир, получать одноразовые разрешения и вести трансляции."
-        action={<Link className="btn btn-primary" to="/auth">Войти</Link>}
-      />
-    );
-  }
   if (loading) return <Spinner label="Загружаем стрим-центр…" />;
 
   const permissions = (data && data.permissions) || [];
@@ -88,6 +78,20 @@ export default function Stream() {
           <Link className="btn btn-ghost btn-sm" to="/my-streams"><Icon name="list" size={16} /> Мои трансляции</Link>
           <Link className="btn btn-primary btn-sm" to="/streams/apply"><Icon name="plus" size={16} /> Подать заявку</Link>
         </div>
+      </div>
+
+      <div className="card card-pad" style={{ marginBottom: 14 }}>
+        <b>Стрим-центр</b>
+        <p className="small dim" style={{ margin: '6px 0 10px' }}>
+          Выберите раздел: эфиры, заявка, мои трансляции, разрешения, правила и жалобы. Запуск эфира требует
+          одобрения владельца — одно разрешение даёт один эфир.
+        </p>
+        {user ? null : (
+          <div className="row" style={{ justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+            <span className="small dim">Войдите, чтобы подать заявку, получить разрешение и вести эфир.</span>
+            <Link className="btn btn-primary btn-sm" to="/auth">Войти</Link>
+          </div>
+        )}
       </div>
 
       <div className="card card-pad">
