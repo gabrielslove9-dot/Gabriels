@@ -720,3 +720,9 @@ table.data tr:hover td { background: rgba(139, 92, 246, 0.05); }
   .split, .watch-grid { grid-template-columns: 1fr; }
   .sticky-card { position: static; }
 }
+
+/* Итог перед публикацией в редакторе видео */
+.ve-summary { display: flex; flex-direction: column; gap: 6px; }
+.ve-summary-row { display: flex; gap: 12px; justify-content: space-between; align-items: baseline; font-size: 13px; color: var(--text-dim, #a7a7c0); }
+.ve-summary-row b { color: #fff; max-width: 64%; text-align: right; }
+.ve-summary-row b.ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
