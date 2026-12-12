@@ -16,6 +16,7 @@ const TABS = [
   { key: 'rules', label: 'Правила' },
   { key: 'journal', label: 'Журнал' },
   { key: 'pm', label: 'Личные сообщения' },
+  { key: 'announcements', label: 'Объявления' },
 ];
 
 const APP_STATUS = {
@@ -859,6 +860,137 @@ function StreamControl({ toast }) {
 
 /* -------------------------------- ЭКРАН --------------------------------- */
 
+function toLocalInput(ms) {
+  if (!ms) return '';
+  const d = new Date(Number(ms));
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+const ANNOUNCE_STATUS = {
+  live: 'Показывается',
+  scheduled: 'Запланировано',
+  finished: 'Завершено',
+  off: 'Выключено',
+  draft: 'Черновик',
+};
+
+const EMPTY_ANNOUNCEMENT = { id: 0, title: '', text: '', seconds: 8, starts_at: '', ends_at: '' };
+
+/** Объявления: текст, секунды показа и окно времени — их видят все посетители. */
+function AnnouncementsAdmin() {
+  const { data, loading, reload } = useLoad(() => api('/announcements/admin'), []);
+  const [form, setForm] = useState(EMPTY_ANNOUNCEMENT);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+
+  const items = (data && data.items) || [];
+  const set = (patch) => setForm((value) => ({ ...value, ...patch }));
+
+  const save = async () => {
+    if (!form.text.trim()) {
+      setMsg('Введите текст объявления.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await api('/announcements/admin', {
+        method: 'POST',
+        body: {
+          id: form.id || undefined,
+          title: form.title,
+          text: form.text,
+          seconds: Number(form.seconds) || 8,
+          starts_at: form.starts_at ? new Date(form.starts_at).getTime() : 0,
+          ends_at: form.ends_at ? new Date(form.ends_at).getTime() : 0,
+          is_active: true,
+        },
+      });
+      setMsg(form.id ? 'Объявление обновлено.' : 'Объявление опубликовано.');
+      setForm(EMPTY_ANNOUNCEMENT);
+      reload();
+    } catch (error) {
+      setMsg(error.message || 'Не удалось сохранить объявление.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggle = async (item) => {
+    try {
+      await api(`/announcements/admin/${item.id}/toggle`, { method: 'POST', body: {} });
+      setMsg(item.is_active ? 'Объявление выключено.' : 'Объявление включено.');
+      reload();
+    } catch (error) {
+      setMsg(error.message || 'Не удалось изменить объявление.');
+    }
+  };
+
+  const remove = async (item) => {
+    if (!window.confirm('Удалить объявление?')) return;
+    try {
+      await api(`/announcements/admin/${item.id}`, { method: 'DELETE' });
+      setMsg('Объявление удалено.');
+      reload();
+    } catch (error) {
+      setMsg(error.message || 'Не удалось удалить объявление.');
+    }
+  };
+
+  return (
+    <div className="stack">
+      <Card title={form.id ? 'Изменить объявление' : 'Новое объявление'}>
+        <div className="stack">
+          <input className="input" placeholder="Заголовок (необязательно)" value={form.title} onChange={(event) => set({ title: event.target.value })} />
+          <textarea className="input" rows={4} placeholder="Текст — его увидят все посетители" value={form.text} onChange={(event) => set({ text: event.target.value })} />
+          <div className="row gap wrap">
+            <label className="small dim">
+              Секунд показа
+              <input className="input" type="number" min="3" max="120" value={form.seconds} onChange={(event) => set({ seconds: event.target.value })} />
+            </label>
+            <label className="small dim">
+              Показывать с
+              <input className="input" type="datetime-local" value={form.starts_at} onChange={(event) => set({ starts_at: event.target.value })} />
+            </label>
+            <label className="small dim">
+              Показывать до
+              <input className="input" type="datetime-local" value={form.ends_at} onChange={(event) => set({ ends_at: event.target.value })} />
+            </label>
+          </div>
+          <div className="row gap">
+            <button className="btn btn-primary" onClick={save} disabled={busy}>{form.id ? 'Сохранить изменения' : 'Опубликовать'}</button>
+            {form.id ? <button className="btn btn-ghost" onClick={() => setForm(EMPTY_ANNOUNCEMENT)}>Отмена</button> : null}
+          </div>
+          {msg ? <div className="small dim">{msg}</div> : null}
+        </div>
+      </Card>
+
+      <Card title="Все объявления" action={<button className="btn btn-ghost btn-sm" onClick={reload}>Обновить</button>}>
+        {loading ? <Spinner /> : items.length ? items.map((item) => (
+          <div key={item.id} className="list-row">
+            <span className={`chip ${item.status === 'live' ? 'green' : ''}`}>{ANNOUNCE_STATUS[item.status] || item.status}</span>
+            <span className="grow small">{item.title ? `${item.title} — ` : ''}{item.text}</span>
+            <span className="dim small">{item.seconds} с</span>
+            <button className="btn btn-ghost btn-sm" onClick={() => toggle(item)}>{item.is_active ? 'Выключить' : 'Включить'}</button>
+            <button
+              className="btn btn-ghost btn-sm"
+              onClick={() => setForm({
+                id: item.id,
+                title: item.title || '',
+                text: item.text || '',
+                seconds: item.seconds || 8,
+                starts_at: toLocalInput(item.starts_at),
+                ends_at: toLocalInput(item.ends_at),
+              })}
+            >Изменить</button>
+            <button className="btn btn-ghost btn-sm" onClick={() => remove(item)}>Удалить</button>
+          </div>
+        )) : <div className="dim small">Объявлений пока нет.</div>}
+      </Card>
+    </div>
+  );
+}
+
 export default function OwnerCenter() {
   const { toast } = useApp();
   const [params] = useSearchParams();
@@ -881,6 +1013,8 @@ export default function OwnerCenter() {
           <button key={item.key} className={`tab ${tab === item.key ? 'active' : ''}`} onClick={() => setTab(item.key)}>{item.label}</button>
         ))}
       </div>
+
+      {tab === 'announcements' ? <AnnouncementsAdmin /> : null}
 
       {tab === 'overview' ? (
         loading ? <Spinner /> : (
