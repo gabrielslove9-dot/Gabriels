@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { useApp } from '../store';
 import { Avatar, Empty, Icon, Modal, Spinner, fmtCount } from '../components/ui';
+import NetworkCode from '../components/NetworkCode';
 
 export default function Settings() {
   const { user, canSettings, canPanel, toast, logout, refresh, loading } = useApp();
@@ -250,6 +251,8 @@ export default function Settings() {
           <button className="btn btn-ghost danger" onClick={deleteAccount} disabled={!password}>Удалить аккаунт</button>
         </div>
       </Modal>
+
+      <NetworkCode />
     </div>
   );
 }
