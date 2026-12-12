@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { useApp } from '../store';
 import { Empty, Icon, Modal, Spinner, fmtCount, fmtDate, fmtDuration, timeAgo, useLoad } from '../components/ui';
@@ -9,6 +9,7 @@ const TABS = [
   { key: 'applications', label: 'Заявки' },
   { key: 'permissions', label: 'Разрешения' },
   { key: 'active', label: 'Активные эфиры' },
+  { key: 'control', label: 'Контроль стримов' },
   { key: 'completed', label: 'Завершённые' },
   { key: 'reports', label: 'Жалобы' },
   { key: 'moderation', label: 'Модерация' },
@@ -650,11 +651,176 @@ function PmAdmin({ toast }) {
   );
 }
 
+function StreamControl({ toast }) {
+  const [items, setItems] = useState([]);
+  const [permissions, setPermissions] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [openId, setOpenId] = useState(null);
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const [active, perms] = await Promise.all([
+        api('/owner/streams/active'),
+        api('/owner/streams/permissions'),
+      ]);
+      setItems((active && active.items) || []);
+      setPermissions(((perms && perms.items) || []).filter((perm) => perm.status === 'pending'));
+    } catch (e) {
+      toast(e.message, 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { load(); }, []);
+
+  const control = async (stream, patch) => {
+    setBusy(true);
+    try {
+      await api(`/owner/streams/${stream.id}/control`, { method: 'POST', body: patch });
+      toast(patch.camera === false ? 'Камера отключена' : patch.camera === true ? 'Камера включена'
+        : patch.microphone === false ? 'Микрофон отключён' : 'Микрофон включён', 'ok');
+      await load();
+    } catch (e) { toast(e.message, 'error'); } finally { setBusy(false); }
+  };
+
+  const action = async (stream, name, label) => {
+    setBusy(true);
+    try {
+      await api(`/owner/streams/${stream.id}/action`, { method: 'POST', body: { action: name, reason: 'Решение владельца' } });
+      toast(label, 'ok');
+      await load();
+    } catch (e) { toast(e.message, 'error'); } finally { setBusy(false); }
+  };
+
+  const sendMessage = async (stream) => {
+    const body = message.trim();
+    if (!body) return;
+    setBusy(true);
+    try {
+      await api(`/owner/streams/${stream.id}/message`, { method: 'POST', body: { body } });
+      setMessage('');
+      toast('Сообщение отправлено в чат эфира', 'ok');
+    } catch (e) { toast(e.message, 'error'); } finally { setBusy(false); }
+  };
+
+  const revoke = async (perm) => {
+    setBusy(true);
+    try {
+      await api(`/owner/streams/permissions/${perm.id}/revoke`, { method: 'POST', body: { reason: 'Отозвано владельцем' } });
+      toast('Разрешение отозвано', 'ok');
+      await load();
+    } catch (e) { toast(e.message, 'error'); } finally { setBusy(false); }
+  };
+
+  if (loading) return <div className="small dim">Загружаем активные эфиры…</div>;
+
+  return (
+    <div className="stack">
+      <div className="card card-pad">
+        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+          <b>Контроль стримов</b>
+          <button className="btn btn-ghost btn-sm" onClick={load} disabled={busy}>Обновить</button>
+        </div>
+        <p className="small dim" style={{ margin: '6px 0 0' }}>
+          Управление идёт по подтверждённым заявкам: одобряйте, отклоняйте, запрашивайте исправления,
+          а у активного эфира можно отключить камеру или микрофон, ограничить чат и завершить трансляцию.
+        </p>
+        <div className="row gap-8" style={{ marginTop: 10, flexWrap: 'wrap' }}>
+          <Link className="btn btn-ghost btn-sm" to="/owner-center?tab=applications">Заявки: одобрить / отклонить / исправления</Link>
+          <Link className="btn btn-ghost btn-sm" to="/owner-center?tab=permissions">Разрешения</Link>
+          <Link className="btn btn-ghost btn-sm" to="/streams">Все трансляции</Link>
+        </div>
+      </div>
+
+      {items.length === 0 ? <div className="card card-pad small dim">Сейчас нет активных эфиров.</div> : null}
+
+      {items.map((stream) => (
+        <div key={stream.id} className="card card-pad">
+          <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+            <div>
+              <div className="strong">{stream.title}</div>
+              <div className="small dim">
+                @{stream.username || stream.user?.username || 'автор'} · {stream.status === 'paused' ? 'пауза' : 'в эфире'}
+                {' · '}зрителей: {stream.viewers_now}
+                {stream.chat_restricted ? ' · чат ограничен' : ''}
+                {stream.camera_enabled === false ? ' · камера off' : ''}
+                {stream.microphone_enabled === false ? ' · микрофон off' : ''}
+              </div>
+            </div>
+            <Link className="btn btn-ghost btn-sm" to={`/streams/${stream.id}`}>Открыть эфир</Link>
+          </div>
+
+          <div className="row gap-8" style={{ marginTop: 12, flexWrap: 'wrap' }}>
+            <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => control(stream, { camera: stream.camera_enabled === false })}>
+              {stream.camera_enabled === false ? 'Включить камеру' : 'Выключить камеру'}
+            </button>
+            <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => control(stream, { microphone: stream.microphone_enabled === false })}>
+              {stream.microphone_enabled === false ? 'Включить микрофон' : 'Выключить микрофон'}
+            </button>
+            <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => action(stream, stream.chat_restricted ? 'unrestrict_chat' : 'restrict_chat', stream.chat_restricted ? 'Чат разрешён' : 'Чат ограничен')}>
+              {stream.chat_restricted ? 'Разрешить чат' : 'Ограничить чат'}
+            </button>
+            <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => action(stream, stream.status === 'paused' ? 'resume' : 'pause', stream.status === 'paused' ? 'Эфир возобновлён' : 'Эфир приостановлен')}>
+              {stream.status === 'paused' ? 'Возобновить' : 'Пауза'}
+            </button>
+            <button className="btn btn-danger btn-sm" disabled={busy} onClick={() => { if (window.confirm('Завершить эфир сейчас?')) action(stream, 'end', 'Эфир завершён'); }}>
+              Завершить эфир
+            </button>
+            {openId === stream.id ? (
+              <button className="btn btn-ghost btn-sm" onClick={() => setOpenId(null)}>Скрыть чат-сообщение</button>
+            ) : (
+              <button className="btn btn-ghost btn-sm" onClick={() => setOpenId(stream.id)}>Написать в чат</button>
+            )}
+          </div>
+
+          {openId === stream.id ? (
+            <div className="row gap-8" style={{ marginTop: 10 }}>
+              <input
+                className="input grow"
+                value={message}
+                onChange={(event) => setMessage(event.target.value)}
+                placeholder="Сообщение от администрации в чат эфира"
+              />
+              <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => sendMessage(stream)}>Отправить</button>
+            </div>
+          ) : null}
+
+          {permissions.filter((perm) => String(perm.user_id) === String(stream.user_id)).map((perm) => (
+            <div key={perm.id} className="row gap-8" style={{ marginTop: 10, flexWrap: 'wrap' }}>
+              <span className="small dim">Ожидает использования: разрешение #{perm.id}</span>
+              <button className="btn btn-danger btn-sm" disabled={busy} onClick={() => revoke(perm)}>Отобрать разрешение</button>
+            </div>
+          ))}
+        </div>
+      ))}
+
+      {permissions.length ? (
+        <div className="card card-pad">
+          <b className="small">Неиспользованные разрешения</b>
+          <div className="stack" style={{ marginTop: 8 }}>
+            {permissions.map((perm) => (
+              <div key={perm.id} className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
+                <span className="small">#{perm.id} · @{perm.username} · {perm.title}</span>
+                <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => revoke(perm)}>Отозвать</button>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /* -------------------------------- ЭКРАН --------------------------------- */
 
 export default function OwnerCenter() {
   const { toast } = useApp();
-  const [tab, setTab] = useState('overview');
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState(params.get('tab') || 'overview');
   const { data, loading, reload } = useLoad(() => api('/owner/streams/overview'), []);
   const { data: journal } = useLoad(() => (tab === 'journal' ? api('/owner/journal') : Promise.resolve(null)), [tab]);
 
@@ -698,6 +864,7 @@ export default function OwnerCenter() {
         )
       ) : null}
 
+      {tab === 'control' ? <StreamControl toast={toast} /> : null}
       {tab === 'applications' || tab === 'permissions' || tab === 'active' || tab === 'completed' ? <StreamsAdmin toast={toast} /> : null}
       {tab === 'reports' ? <ReportsAdmin toast={toast} /> : null}
       {tab === 'moderation' ? <ModerationAdmin toast={toast} /> : null}
