@@ -35,6 +35,31 @@ export default function Rules() {
     }
   };
 
+  const download = () => {
+    const list = (data && data.sections) || [];
+    const lines = ['ПРАВИЛА VEXO', `Скачано: ${new Date().toLocaleString('ru-RU')}`, ''];
+    list.forEach((section) => {
+      lines.push(`== ${section.name} ==`);
+      if (section.notice) lines.push(section.notice);
+      (section.items || []).forEach((item, index) => {
+        lines.push(`${index + 1}. ${item.title} (версия ${item.version})`);
+        String(item.body || '').split('\n').filter(Boolean).forEach((line) => lines.push(`   ${line}`));
+      });
+      lines.push('');
+    });
+    if (list.length === 0) lines.push('Правила ещё не опубликованы.');
+    const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `vexo-pravila-${new Date().toISOString().slice(0, 10)}.txt`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast('Файл с правилами скачан.', 'success');
+  };
+
   if (loading) return <Spinner label="Загружаем правила VEXO…" />;
   if (error) return <Empty icon="lock" title="Правила недоступны" text={error.message} action={<button className="btn btn-ghost" onClick={reload}>Повторить</button>} />;
 
@@ -45,7 +70,10 @@ export default function Rules() {
           <h1>Правила VEXO</h1>
           <p className="dim small">Общие нормы платформы, общения, публикаций, сообщений и трансляций.</p>
         </div>
-        {user ? <button className="btn btn-ghost btn-sm" onClick={markRead}><Icon name="check" size={16} /> Я прочитал(а)</button> : null}
+        <div className="row gap-8">
+          <button className="btn btn-ghost btn-sm" onClick={download} type="button"><Icon name="download" size={16} /> Скачать</button>
+          {user ? <button className="btn btn-ghost btn-sm" onClick={markRead}><Icon name="check" size={16} /> Я прочитал(а)</button> : null}
+        </div>
       </div>
 
       {data.closed ? (
