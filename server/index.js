@@ -19,14 +19,11 @@ async function createApp() {
   auth.initMailer();
 
   const app = express();
-  app.set('trust proxy', true);
+  app.set('trust proxy', 1);
   app.disable('x-powered-by');
-  app.use((req, res, next) => {
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Referrer-Policy', 'same-origin');
-    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
-    next();
-  });
+  const security = require('./lib/security');
+  app.use(security.headers);
+  app.use(security.pathGuard);
   app.use(express.json({ limit: '2mb' }));
 
   // Определяем пользователя по подписанной httpOnly cookie сессии.
@@ -41,6 +38,7 @@ async function createApp() {
   });
 
   // Режимы платформы: техработы, закрытая регистрация, запрет входа, режим чтения.
+  app.use('/api', security.rateLimit({ windowMs: 60000, max: 1200, name: 'api' }));
   app.use('/api', require('./lib/network').guard);
 
   // Потоковые загрузки (тело запроса — сам файл, без multipart).
