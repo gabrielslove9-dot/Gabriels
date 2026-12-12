@@ -29,11 +29,14 @@ import StreamStudio from './pages/StreamStudio';
 import MyStreams from './pages/MyStreams';
 import Reports from './pages/Reports';
 import History from './pages/History';
+import AnnouncementBanner from './components/AnnouncementBanner';
+import './theme-color.css';
 
 export default function App() {
   return (
     <AppProvider>
       <BrowserRouter>
+        <AnnouncementBanner />
         <Routes>
           <Route path="/auth" element={<Auth />} />
           <Route element={<Layout />}>
