@@ -15,6 +15,7 @@ const PROFILES = {
   image: { folder: 'image', maxBytes: config.MAX_IMAGE_BYTES, kinds: ['image/'] },
   avatar: { folder: 'avatar', maxBytes: config.MAX_IMAGE_BYTES, kinds: ['image/'] },
   file: { folder: 'file', maxBytes: config.MAX_FILE_BYTES, kinds: ['image/', 'video/', 'audio/', 'application/', 'text/'] },
+  audio: { folder: 'audio', maxBytes: config.MAX_AUDIO_BYTES, kinds: ['audio/'] },
 };
 
 router.post('/', async (req, res, next) => {
@@ -40,8 +41,12 @@ router.post('/', async (req, res, next) => {
 router.get('/limits', (req, res) => {
   res.json({
     video_mb: Math.floor(config.MAX_VIDEO_BYTES / (1024 * 1024)),
+    video_gb: Number((config.MAX_VIDEO_BYTES / (1024 * 1024 * 1024)).toFixed(2)),
+    video_bytes: config.MAX_VIDEO_BYTES,
+    audio_mb: Math.floor(config.MAX_AUDIO_BYTES / (1024 * 1024)),
     image_mb: Math.floor(config.MAX_IMAGE_BYTES / (1024 * 1024)),
     file_mb: Math.floor(config.MAX_FILE_BYTES / (1024 * 1024)),
+    render_max_seconds: config.MAX_RENDER_SECONDS,
   });
 });
 
