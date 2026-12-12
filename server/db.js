@@ -537,6 +537,8 @@ CREATE TABLE IF NOT EXISTS streams (
   end_reason TEXT,
   ended_by INTEGER,
   chat_restricted INTEGER NOT NULL DEFAULT 0,
+  camera_enabled INTEGER NOT NULL DEFAULT 1,
+  mic_enabled INTEGER NOT NULL DEFAULT 1,
   record_requested INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS stream_viewers (
@@ -773,6 +775,7 @@ async function initDb() {
   db.run('PRAGMA foreign_keys = ON');
   db.run(SCHEMA);
   db.run(EXTRA_SCHEMA);
+  ensureColumns();
   seed();
   seedExtras();
   markDirty();
@@ -795,6 +798,25 @@ function restoreFrom(file) {
   db = next;
   dirty = true;
   saveNow();
+}
+
+function ensureColumns() {
+  const wanted = [
+    ['streams', 'camera_enabled', 'INTEGER NOT NULL DEFAULT 1'],
+    ['streams', 'mic_enabled', 'INTEGER NOT NULL DEFAULT 1'],
+  ];
+  wanted.forEach(([table, column, definition]) => {
+    let names = [];
+    try {
+      const info = db.exec(`PRAGMA table_info(${table})`);
+      names = info.length ? info[0].values.map((row) => String(row[1])) : [];
+    } catch (err) {
+      names = [];
+    }
+    if (names.length && !names.includes(column)) {
+      try { db.run(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`); } catch (err) { /* уже есть */ }
+    }
+  });
 }
 
 function seedExtras() {
