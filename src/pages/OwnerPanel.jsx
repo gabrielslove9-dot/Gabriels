@@ -32,6 +32,154 @@ function Pager({ page, total, limit, onPage }) {
   );
 }
 
+/* -------------------------------- объявления ------------------------------ */
+
+const ANNOUNCE_STATUS_LABEL = {
+  live: 'Показывается', scheduled: 'Запланировано', finished: 'Завершено', off: 'Выключено', draft: 'Черновик',
+};
+
+const EMPTY_ANNOUNCE = { id: 0, title: '', text: '', seconds: 8, starts_at: '', ends_at: '' };
+
+function toLocalInput(ms) {
+  if (!ms) return '';
+  const d = new Date(Number(ms));
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** Объявление: текст, секунды показа и окно времени. Видят все посетители. */
+function AnnouncementsSection() {
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [form, setForm] = useState(EMPTY_ANNOUNCE);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await api('/announcements/admin');
+      setItems(data.items || []);
+    } catch (error) {
+      setNote(error.message || 'Не удалось загрузить объявления.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  const set = (patch) => setForm((value) => ({ ...value, ...patch }));
+
+  const save = async () => {
+    if (!form.text.trim()) {
+      setNote('Введите текст объявления.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await api('/announcements/admin', {
+        method: 'POST',
+        body: {
+          id: form.id || undefined,
+          title: form.title,
+          text: form.text,
+          seconds: Number(form.seconds) || 8,
+          starts_at: form.starts_at ? new Date(form.starts_at).getTime() : 0,
+          ends_at: form.ends_at ? new Date(form.ends_at).getTime() : 0,
+          is_active: true,
+        },
+      });
+      setNote(form.id ? 'Объявление обновлено.' : 'Объявление опубликовано — его сразу видят все посетители.');
+      setForm(EMPTY_ANNOUNCE);
+      load();
+    } catch (error) {
+      setNote(error.message || 'Не удалось сохранить объявление.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggle = async (item) => {
+    try {
+      await api(`/announcements/admin/${item.id}/toggle`, { method: 'POST', body: {} });
+      load();
+    } catch (error) {
+      setNote(error.message || 'Не удалось изменить объявление.');
+    }
+  };
+
+  const remove = async (item) => {
+    if (!window.confirm('Удалить объявление?')) return;
+    try {
+      await api(`/announcements/admin/${item.id}`, { method: 'DELETE' });
+      setNote('Объявление удалено.');
+      load();
+    } catch (error) {
+      setNote(error.message || 'Не удалось удалить объявление.');
+    }
+  };
+
+  return (
+    <>
+      <SectionHead title="Объявления" sub="Текст, который видят все посетители заданное число секунд">
+        <button className="btn btn-ghost btn-sm" onClick={load}>Обновить</button>
+      </SectionHead>
+
+      <div className="card card-pad stack">
+        <b>{form.id ? 'Изменить объявление' : 'Новое объявление'}</b>
+        <input className="input" placeholder="Заголовок (необязательно)" value={form.title} onChange={(event) => set({ title: event.target.value })} />
+        <textarea className="input" rows={4} placeholder="Текст объявления — его увидят все посетители" value={form.text} onChange={(event) => set({ text: event.target.value })} />
+        <div className="row gap wrap">
+          <label className="field">
+            <span>Секунд показа</span>
+            <input className="input" type="number" min="3" max="120" value={form.seconds} onChange={(event) => set({ seconds: event.target.value })} />
+          </label>
+          <label className="field">
+            <span>Показывать с</span>
+            <input className="input" type="datetime-local" value={form.starts_at} onChange={(event) => set({ starts_at: event.target.value })} />
+          </label>
+          <label className="field">
+            <span>Показывать до</span>
+            <input className="input" type="datetime-local" value={form.ends_at} onChange={(event) => set({ ends_at: event.target.value })} />
+          </label>
+        </div>
+        <div className="row gap">
+          <button className="btn btn-primary" onClick={save} disabled={busy}>{form.id ? 'Сохранить изменения' : 'Опубликовать'}</button>
+          {form.id ? <button className="btn btn-ghost" onClick={() => setForm(EMPTY_ANNOUNCE)}>Отмена</button> : null}
+        </div>
+        {note ? <div className="small dim">{note}</div> : null}
+      </div>
+
+      <h2 className="section-title">Все объявления</h2>
+      {loading ? <Spinner /> : items.length ? (
+        <div className="stack">
+          {items.map((item) => (
+            <div key={item.id} className="card card-pad row gap wrap">
+              <span className={`chip ${item.status === 'live' ? 'green' : ''}`}>{ANNOUNCE_STATUS_LABEL[item.status] || item.status}</span>
+              <span className="grow small">{item.title ? `${item.title} — ` : ''}{item.text}</span>
+              <span className="small dim">{item.seconds} с</span>
+              <button className="btn btn-ghost btn-sm" onClick={() => toggle(item)}>{item.is_active ? 'Выключить' : 'Включить'}</button>
+              <button
+                className="btn btn-ghost btn-sm"
+                onClick={() => setForm({
+                  id: item.id,
+                  title: item.title || '',
+                  text: item.text || '',
+                  seconds: item.seconds || 8,
+                  starts_at: toLocalInput(item.starts_at),
+                  ends_at: toLocalInput(item.ends_at),
+                })}
+              >Изменить</button>
+              <button className="btn btn-ghost btn-sm" onClick={() => remove(item)}>Удалить</button>
+            </div>
+          ))}
+        </div>
+      ) : <Empty icon="news" title="Объявлений нет" text="Создайте первое объявление — оно появится у всех посетителей." />}
+    </>
+  );
+}
+
 /* ------------------------------- статистика ------------------------------- */
 
 function StatsSection({ overview, onGo }) {
@@ -1042,6 +1190,7 @@ export default function OwnerPanel() {
       case 'news': return <ContentSection type="news" title="Новости" />;
       case 'music': return <ContentSection type="music" title="Музыкальная библиотека" />;
       case 'ads': return <AdsSection />;
+      case 'announcements': return <AnnouncementsSection />;
       case 'points': return <PointsSection onGo={go} />;
       case 'reports': return <ReportsSection mode="reports" />;
       case 'moderation': return <ReportsSection mode="moderation" />;
