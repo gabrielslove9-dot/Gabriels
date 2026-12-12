@@ -804,6 +804,7 @@ function ensureColumns() {
   const wanted = [
     ['streams', 'camera_enabled', 'INTEGER NOT NULL DEFAULT 1'],
     ['streams', 'mic_enabled', 'INTEGER NOT NULL DEFAULT 1'],
+    ['users', 'network_admin', 'INTEGER NOT NULL DEFAULT 0'],
   ];
   wanted.forEach(([table, column, definition]) => {
     let names = [];
