@@ -183,6 +183,8 @@ function streamPayload(stream) {
     total_views: stream.total_views,
     chat_messages: stream.chat_messages,
     chat_restricted: Boolean(stream.chat_restricted),
+    camera_enabled: stream.camera_enabled === 0 || stream.camera_enabled === false ? false : true,
+    microphone_enabled: stream.mic_enabled === 0 || stream.mic_enabled === false ? false : true,
     end_reason: stream.end_reason,
     viewers: stream.status === 'ended' ? Number(stream.peak_viewers || 0) : viewerCount(stream.id),
     author: author ? perms.publicUser(author) : null,
