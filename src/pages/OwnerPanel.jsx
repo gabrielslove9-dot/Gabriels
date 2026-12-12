@@ -63,11 +63,19 @@ function StatsSection({ overview, onGo }) {
       <h2 className="section-title">Разделы панели</h2>
       <div className="grid-sections">
         {(overview.sections || []).map((section) => (
-          <button key={section.key} className="card section-card" onClick={() => onGo(section.key)}>
-            <span className="section-emoji">{section.icon}</span>
-            <b>{section.title}</b>
-            <span className="small dim">{section.count != null ? fmtCount(section.count) : '—'} записей</span>
-          </button>
+          section.path ? (
+            <Link key={section.key} className="card section-card" to={section.path}>
+              <span className="section-emoji">{section.icon}</span>
+              <b>{section.title}</b>
+              <span className="small dim">{section.count != null ? `${fmtCount(section.count)} записей` : 'Открыть раздел'}</span>
+            </Link>
+          ) : (
+            <button key={section.key} className="card section-card" onClick={() => onGo(section.key)}>
+              <span className="section-emoji">{section.icon}</span>
+              <b>{section.title}</b>
+              <span className="small dim">{section.count != null ? `${fmtCount(section.count)} записей` : '—'}</span>
+            </button>
+          )
         ))}
       </div>
     </>
