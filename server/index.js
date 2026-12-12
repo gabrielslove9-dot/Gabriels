@@ -40,6 +40,9 @@ async function createApp() {
     next();
   });
 
+  // Режимы платформы: техработы, закрытая регистрация, запрет входа, режим чтения.
+  app.use('/api', require('./lib/network').guard);
+
   // Потоковые загрузки (тело запроса — сам файл, без multipart).
   const { router: uploadRouter } = require('./routes/upload');
   app.use('/api/upload', uploadRouter);
@@ -57,6 +60,7 @@ async function createApp() {
   app.use('/api/streams', require('./routes/streams').router);
   app.use('/api/pm-admin', require('./routes/pmadmin').router);
   app.use('/api/me', require('./routes/me'));
+  app.use('/api', require('./routes/network'));
 
   app.get('/api/health', (req, res) => {
     res.json({
