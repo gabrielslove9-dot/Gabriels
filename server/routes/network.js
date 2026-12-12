@@ -12,6 +12,11 @@ const router = express.Router();
 
 const attempts = new Map();
 
+function requireUser(req, res, next) {
+  if (!req.user) return res.status(401).json({ error: 'Требуется вход в аккаунт.' });
+  return next();
+}
+
 function tooMany(ip) {
   const now = Date.now();
   const list = (attempts.get(ip) || []).filter((ts) => now - ts < 10 * 60 * 1000);
@@ -44,7 +49,7 @@ router.get('/network/state', (req, res) => {
 });
 
 /** Проверка кода доступа: открывает панель управления соцсетью этому аккаунту. */
-router.post('/network/unlock', auth.requireUser, (req, res) => {
+router.post('/network/unlock', requireUser, (req, res) => {
   const ip = req.ip || 'unknown';
   if (tooMany(ip)) {
     return res.status(429).json({ error: 'Слишком много попыток. Попробуйте снова через 10 минут.' });
@@ -70,7 +75,7 @@ router.post('/network/unlock', auth.requireUser, (req, res) => {
 });
 
 /** Управление режимами платформы — только владелец и держатели кода. */
-router.post('/network/flags', auth.requireUser, (req, res) => {
+router.post('/network/flags', requireUser, (req, res) => {
   if (!network.isAdmin(req.user.id)) {
     return res.status(403).json({ error: 'Нужен код доступа к управлению соцсетью.' });
   }
